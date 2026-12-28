@@ -1,0 +1,120 @@
+.settings-layout {
+  max-width: 1020px; margin: 0 auto;
+  padding: clamp(24px, 3vw, 38px) clamp(22px, 4vw, 44px) 68px;
+  color: var(--text-primary); font-size: 14px; line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.settings-layout h1 { line-height: 1.4 }
+.settings-layout h2 { font-size: 17px; line-height: 1.5; font-weight: 600 }
+.settings-layout :is(button:not([role=switch]),select) { min-height: 35px }
+.settings-layout :is(input,select) { min-width: 0; max-width: 100% }
+.settings-layout button:focus-visible, .settings-layout summary:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+.settings-nav { display: flex; gap: 28px; margin-bottom: 26px; border-bottom: 1px solid var(--border) }
+.settings-nav button {
+  display: inline-flex; gap: 8px; align-items: center; justify-content: center;
+  margin-bottom: -1px; border-bottom: 2px solid transparent; padding: 7px 1px 11px;
+  font-size: 14px; color: var(--text-secondary); text-align: center;
+}
+.settings-nav button:hover { color: var(--text-primary) }
+.settings-nav button[data-state=active] { color: var(--accent); border-color: var(--accent); font-weight: 600 }
+.settings-connection, .settings-connection > div, .settings-connection strong,
+.settings-provider-row, .settings-edit-provider, .settings-key-state, .settings-edit-label,
+.settings-provider-picker, .settings-provider-picker button, .settings-edit-heading,
+.settings-edit-heading button, .settings-role-info, .settings-layout summary {
+  display: flex; align-items: center; gap: 8px;
+}
+.settings-connection {
+  justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 13px 17px; background: var(--accent-soft); border-radius: 9px;
+}
+.settings-connection > div { flex-wrap: wrap; gap: 5px 24px }
+.settings-connection strong { color: var(--accent); font-size: 14px; font-weight: 600 }
+.settings-connection span, .settings-hint, .settings-privacy, .settings-id,
+.settings-role-info { color: var(--text-secondary); font-size: 13px }
+.settings-saved h2, .settings-add h2 { margin-bottom: 12px }
+.settings-list { border: 1px solid var(--border); background: var(--bg-elevated); border-radius: 10px }
+.settings-list > * + * { border-top: 1px solid var(--border) }
+.settings-provider-row { padding: 4px 10px; gap: 12px }
+.settings-edit-provider {
+  flex: 1; min-width: 0; padding: 9px 8px;
+  gap: 13px; text-align: left; border-radius: 7px;
+}
+.settings-edit-provider:hover { background: var(--bg-canvas) }
+.settings-provider-name { display: flex; gap: 3px 14px; flex-wrap: wrap; align-items: center; min-width: 0 }
+.settings-provider-name b { font-weight: 600 }
+.settings-provider-name small { color: var(--text-secondary); font-size: 12px }
+.settings-edit-label { color: var(--accent); font-weight: 500; font-size: 13px; flex: none; gap: 3px }
+.settings-key-state { color: var(--text-secondary); font-size: 12px; margin-inline: auto 18px; flex: none; gap: 6px }
+.settings-remove-provider {
+  display: grid; place-items: center; width: 35px; border-radius: 7px; color: var(--text-secondary);
+}
+.settings-remove-provider:hover { color: var(--danger); background: var(--danger-soft) }
+.settings-provider-picker { gap: 10px; flex-wrap: wrap }
+.settings-provider-picker :is(select,button) { padding: 6px 13px; border-radius: 7px; font-size: 14px }
+.settings-provider-picker select {
+  border: 1px solid var(--border-strong); color: var(--text-primary);
+  background: var(--bg-elevated); min-width: min(220px,100%);
+}
+.settings-hint { margin-top: 10px }
+.settings-privacy { display: flex; align-items: flex-start; gap: 9px; line-height: 1.8 }
+.settings-privacy svg { flex: none; margin-top: 3px }
+.settings-privacy code { font-size: 12px }
+.settings-editor .settings-edit-heading { justify-content: space-between; flex-wrap: wrap; margin-bottom: 0 }
+.settings-edit-heading button { color: var(--accent); font-size: 13px }
+.settings-editor label { font-size: 13px }
+.settings-editor .settings-id { padding-bottom: 12px; border-bottom: 1px solid var(--border); font-size: 12px }
+.settings-layout summary { cursor: pointer; list-style: none; color: var(--text-primary); font-size: 14px }
+.settings-layout summary::-webkit-details-marker { display: none }
+.settings-layout summary svg { flex: none; color: var(--text-secondary); transform: rotate(-90deg) }
+.settings-layout details[open] > summary svg { transform: rotate(0) }
+.settings-layout summary span {
+  color: var(--text-secondary); font-size: 13px; text-align: right; margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.settings-limits summary { min-height: 34px }
+.settings-limits[open] summary { margin-bottom: 12px }
+.settings-submit { border-top: 1px solid var(--border); padding-top: 16px }
+.settings-role { padding: 0 18px }
+.settings-role summary { min-height: 52px; padding-block: 8px; gap: 10px }
+.settings-role summary b { font-size: 14px; font-weight: 500; flex: none }
+.settings-role[open] summary b, .settings-role summary:hover b { color: var(--accent) }
+.settings-role-info { margin-bottom: 13px; justify-content: space-between }
+.settings-role-info button { flex: none; color: var(--text-secondary) }
+.settings-role-info button:hover { color: var(--danger) }
+.settings-role-fields {
+  display: grid; gap: 12px; grid-template-columns: 1fr 1.5fr 1.2fr .8fr;
+  padding-bottom: 16px;
+}
+.settings-role-fields label {
+  display: flex; flex-direction: column; gap: 6px; min-width: 0;
+  font-size: 13px; color: var(--text-secondary);
+}
+.settings-role-fields :is(input,select) { min-height: 36px; width: 100% }
+.settings-role .settings-prices { gap: 10px 18px; color: var(--text-secondary); padding-bottom: 16px }
+.settings-prices input { min-height: 32px }
+.settings-type-options { display: grid; gap: 14px; font-size: 13px }
+.settings-type-options > div { display: flex; flex-wrap: wrap; gap: 7px; align-items: center }
+.settings-type-options > div > span { margin-right: 10px; font-size: 14px }
+.settings-backups > div:first-child, .settings-backups > div:first-child > div { flex-wrap: wrap; gap: 9px }
+@media (max-width: 1040px) {
+  .settings-role-fields { grid-template-columns: repeat(2,minmax(0,1fr)) }
+}
+@media (max-width: 720px) {
+  .settings-nav { gap: 8px; justify-content: space-between }
+  .settings-nav button { font-size: 13px }
+  .settings-nav button svg { display: none }
+  .settings-edit-provider { flex-wrap: wrap; gap: 6px 8px }
+  .settings-provider-name { flex-basis: 100% }
+  .settings-key-state { margin-inline: 0 auto }
+  .settings-provider-row { gap: 6px }
+  .settings-layout .grid-cols-2, .settings-role-fields { grid-template-columns: minmax(0,1fr) }
+  .settings-submit button:last-child { margin-inline-start: 0 !important }
+  .settings-layout .settings-submit > div { gap: 8px }
+  .settings-layout summary { flex-wrap: wrap }
+  .settings-role summary span { max-width: 58% }
+  .settings-limits summary span { text-align: left; margin-left: 0 }
+  .settings-backups .settings-limits .flex { flex-wrap: wrap }
+  .settings-backups .settings-limits .flex span { margin-left: 0 }
+}

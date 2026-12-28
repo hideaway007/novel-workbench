@@ -1,0 +1,46 @@
+# .gitignore
+
+# 运行数据与密钥（严禁提交）
+data/
+creator-hub/
+
+# 依赖与构建产物
+node_modules/
+dist/
+dist-electron/
+release/
+
+# 测试产物
+playwright-report/
+test-results/
+coverage/
+
+# macOS 与移动硬盘临时文件
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+
+# 日志
+*.log
+
+# 开发者本机配置和临时导出
+.env
+.env.*
+!.env.example
+.npmrc
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+*.db
+*.db-*
+secrets.json
+*.pem
+*.p12
+*.key
+*.tsbuildinfo
+backups/
+exports/
+.idea/
+.vscode/

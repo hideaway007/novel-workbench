@@ -1,0 +1,186 @@
+/* 书架沿用全局纸色。此页只在有作品时显示检索与整理工具。 */
+.shelf-page {
+  margin-inline:auto;
+  max-width:1120px;
+  min-width:0;
+  padding:clamp(24px,3vw,40px) clamp(24px,3.2vw,44px) 44px;
+  font-size:14px;line-height:1.6;color:var(--text-primary);
+  container:shelf / inline-size;
+}
+.shelf-head,.shelf-commands,.shelf-commands button,.shelf-connect,.shelf-foot,.shelf-foot>span,.shelf-foot button,
+.shelf-links,.shelf-links button,.shelf-make-folder button,.shelf-toolbar,.shelf-controls,.shelf-scope,.shelf-filters,
+.shelf-meta,.shelf-meta>span,.shelf-recent,.shelf-progress,.shelf-book-actions,.shelf-shortcuts,.shelf-flyout-head {
+  display:flex;align-items:center;
+}
+.shelf-head,.shelf-toolbar,.shelf-connect,.shelf-foot,.shelf-flyout-head {justify-content:space-between}
+.shelf-head,.shelf-commands,.shelf-connect,.shelf-links,.shelf-foot,.shelf-toolbar,.shelf-controls,.shelf-filters,
+.shelf-meta,.shelf-book-actions {flex-wrap:wrap}
+.shelf-head {gap:14px;margin-bottom:24px}
+.shelf-head h1 {font-size:27px;font-weight:620;line-height:1.45;letter-spacing:-.4px}
+.shelf-commands {gap:10px}
+.shelf-commands button,.shelf-connect button {border-radius:8px;min-height:37px;padding:6px 15px;gap:7px;font-size:14px;font-weight:500}
+.shelf-commands button:first-child {background:transparent;border-color:transparent;box-shadow:none;color:var(--text-secondary)}
+.shelf-commands button:first-child:hover {background:var(--bg-hover);color:var(--text-primary)}
+.shelf-error {border-left:2px solid var(--danger);padding:5px 14px;color:var(--danger);margin-bottom:16px}
+.shelf-wait {padding-block:28px;color:var(--text-secondary)}
+
+/* 初次进入先选写法，只在新建窗口展开题材。 */
+.shelf-start {
+  display:grid;grid-template-columns:minmax(190px, .83fr) minmax(310px, 1.25fr);
+  padding:clamp(25px,4vw,52px);align-items:center;gap:clamp(24px,4vw,60px);
+  background:var(--bg-elevated);border:1px solid var(--border);border-radius:14px;
+}
+.shelf-welcome {text-align:center;color:var(--accent)}
+.shelf-welcome svg {margin:0 auto 12px}
+.shelf-welcome h2 {font-family:var(--font-serif);font-size:24px;line-height:1.45;font-weight:600;letter-spacing:.04em;color:var(--text-primary)}
+.shelf-paths {display:grid;gap:8px}
+.shelf-paths button {
+  display:grid;grid-template-columns:auto 1fr auto;gap:16px;align-items:center;
+  background:var(--bg-canvas);text-align:left;padding:14px 18px;
+  color:var(--accent);border-radius:9px;border:1px solid var(--border);
+}
+.shelf-paths button:hover {border-color:var(--accent);background:var(--accent-soft)}
+.shelf-paths strong {font-size:15px;font-weight:600;color:var(--text-primary)}
+.shelf-paths small {display:block;font-size:13px;color:var(--text-secondary);margin-top:2px}
+.shelf-paths svg:last-child {color:var(--text-muted)}
+.shelf-make-folder {float:right;margin-top:18px}
+.shelf-links {gap:6px 24px;margin:18px 0 27px}
+.shelf-links button,.shelf-make-folder button,.shelf-foot button,.shelf-foot>span {color:var(--text-secondary);gap:7px;font-size:13px;min-height:32px}
+.shelf-links button:hover,.shelf-make-folder button:hover,.shelf-foot button:hover {text-decoration:underline;text-underline-offset:4px;color:var(--accent)}
+.shelf-connect {gap:10px 20px;padding:14px 18px;border-radius:10px;background:var(--bg-chrome);margin-bottom:20px}
+.shelf-connect p {font-size:13px;color:var(--text-secondary);margin-top:3px}
+.shelf-foot {clear:both;gap:6px 20px;border-top:1px solid var(--border);padding-top:14px;margin-top:8px}
+.shelf-foot button,.shelf-foot>span {font-size:12.5px;flex-wrap:wrap}
+.shelf-foot button span {color:var(--accent);margin-left:5px}
+.shelf-foot small {display:block;width:100%;font-size:12px;color:var(--text-muted)}
+
+/* 检索、分组和视图设置 */
+.shelf-toolbar {gap:12px 18px;border-bottom:1px solid var(--border);padding-bottom:12px}
+.shelf-scope {gap:14px}
+.shelf-scope button {font-size:14px;font-weight:500}
+.shelf-scope button,.shelf-scope button[aria-pressed=true] {padding:6px 3px;position:relative;background:none;border:0}
+.shelf-scope button[aria-pressed=true] {font-weight:600}
+.shelf-scope button[aria-pressed=true]::after {content:"";position:absolute;left:0;right:0;bottom:-14px;border-bottom:2px solid var(--accent)}
+.shelf-scope button span {font-variant-numeric:tabular-nums;font-size:12px;border-radius:6px;padding:1px 6px;background-color:var(--bg-chrome)}
+.shelf-scope button[aria-pressed=true] span {background:var(--accent-soft)}
+.shelf-controls {gap:4px}
+.shelf-controls button.flat {min-height:35px}
+.shelf-search {position:relative;width:clamp(175px,17vw,234px);margin-right:5px}
+.shelf-search svg {position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--text-muted);pointer-events:none}
+.nk .shelf-search input[type=search] {padding:6px 10px 6px 34px;width:100%;line-height:1.5;min-height:35px;border-color:var(--border);background:var(--bg-elevated)}
+.shelf-filters,.shelf-batch,.shelf-library>.quiet {margin-top:14px;gap:10px}
+.shelf-filters button.flat {background:var(--accent-soft);color:var(--accent);max-width:100%;overflow-wrap:anywhere}
+.shelf-batch label {margin-inline:4px 12px}
+.shelf-batch input {vertical-align:-1px;margin-right:4px}
+.shelf-items {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-top:20px}
+.shelf-items:empty {display:none}
+.shelf-items.shelf-grid {grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:14px}
+.shelf-book {
+  display:flex;align-items:center;gap:18px;min-width:0;padding:18px 21px;
+  background:var(--bg-elevated);border-radius:11px;border:1px solid var(--border);
+}
+.shelf-book[data-selected="true"] {border-color:var(--accent);background:var(--accent-soft)}
+.shelf-book>input[type=checkbox] {width:16px;height:16px}
+.shelf-book.shelf-lead {padding:24px 26px;gap:23px;margin-bottom:5px}
+.shelf-info {min-width:0;flex:1}
+.shelf-recent {gap:11px;font-size:12.5px;font-weight:550;color:var(--accent);margin-bottom:5px}
+.shelf-recent time,.shelf-meta time {font-weight:400;font-size:12px;color:var(--text-muted);font-variant-numeric:tabular-nums}
+.shelf-library button.shelf-name {font-weight:600;font-size:16px;justify-content:flex-start;text-align:left;padding:0;letter-spacing:.01em;
+  max-width:100%;color:var(--text-primary);min-height:24px;border:0}
+.shelf-library button.shelf-name:disabled {opacity:1;cursor:default}
+.shelf-name svg {flex-shrink:0;color:var(--accent)}
+.shelf-name span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.shelf-library button.shelf-name:hover:not(:disabled) {color:var(--accent);background:none}
+.shelf-library .shelf-lead button.shelf-name {font:600 24px/1.48 var(--font-serif);letter-spacing:.03em}
+.shelf-meta {color:var(--text-secondary);font-size:13px;gap:4px 13px;margin-top:4px}
+.shelf-meta>span {gap:4px;overflow-wrap:anywhere;min-width:0;max-width:100%}
+.shelf-meta>span svg {flex-shrink:0}
+.shelf-meta>span+span::before {content:"";width:1px;height:10px;background:var(--border-strong);margin-right:8px}
+.shelf-progress {gap:10px;margin-top:8px;color:var(--text-secondary);font-size:12px;font-variant-numeric:tabular-nums}
+.shelf-bar {overflow:hidden;height:4px;width:min(106px,36%);border-radius:3px;background:var(--bg-hover)}
+.shelf-bar i {display:block;height:100%;border-radius:3px;background:var(--accent)}
+.shelf-recent+.shelf-progress,.shelf-lead .shelf-progress {margin-top:12px}
+.shelf-lead .shelf-bar {width:min(145px,41%)}
+.shelf-book-actions {gap:8px;justify-content:flex-end}
+.shelf-book-actions button {min-height:35px}
+.shelf-book-actions .ink,.shelf-book-actions .shelf-resume {padding-inline:15px;gap:9px}
+.shelf-book-actions .ink {font-size:14px;min-height:38px}
+.shelf-book-actions .shelf-resume {color:var(--accent);font-weight:550}
+.shelf-book-actions .shelf-more {gap:3px}
+.shelf-shortcuts {gap:5px;margin-right:12px}
+.shelf-grid .shelf-book {flex-wrap:wrap;align-content:flex-start;gap:15px}
+.shelf-grid .shelf-book-actions {width:100%;justify-content:space-between;padding-top:12px;border-top:1px solid var(--border);margin-top:auto}
+.shelf-grid .shelf-progress {gap:8px}
+.shelf-grid .shelf-meta time {display:block;width:100%}
+
+/* 题签只取作品名，不请求图片，也不覆盖用户的封面素材。 */
+.shelf-cover {
+  --cover:#365d54;position:relative;flex:none;display:grid;place-items:center;width:57px;height:78px;
+  background-color:var(--cover);color:#fff6de;border-radius:3px 5px 5px 3px;
+  border:1px solid #0001;box-shadow:inset 4px 0 #0002,inset 5px 0 #fff2,1px 2px 0 var(--bg-chrome),2px 3px 0 var(--border);
+}
+.shelf-cover[data-spine="1"] {--cover:#785246}
+.shelf-cover[data-spine="2"] {--cover:#495a70}
+.shelf-cover[data-spine="3"] {--cover:#786439}
+.shelf-cover[data-spine="4"] {--cover:#595269}
+.shelf-cover span {writing-mode:vertical-rl;font:500 11px/1.6 var(--font-serif);letter-spacing:.07em;margin-left:3px;white-space:nowrap;max-height:90%;overflow:hidden}
+.shelf-cover::after {position:absolute;inset:6px 6px 6px 10px;content:"";border:1px solid #fae9bc68;border-radius:1px}
+.shelf-lead .shelf-cover {width:89px;height:123px}
+.shelf-lead .shelf-cover span {font-size:16px;letter-spacing:.15em}
+.shelf-lead .shelf-cover::after {inset:9px 9px 9px 14px}
+
+/* 浮层使用可碰撞避让的定位，防止低处的操作被书架裁切。 */
+.nk.shelf-flyout {
+  display:flex;flex-direction:column;gap:8px;z-index:80;min-width:210px;width:min(276px,92vw);
+  max-height:min(80vh,var(--radix-popover-content-available-height));overflow:auto;
+  padding:13px 15px;border:1px solid var(--border);background:var(--bg-elevated);
+  box-shadow:0 8px 26px #00000019;border-radius:12px;
+}
+.shelf-flyout label {display:grid;gap:5px;font-size:13px;color:var(--text-secondary)}
+.shelf-flyout label select {width:100%}
+.nk.shelf-flyout .flat {min-height:31px}
+.shelf-flyout-head {font-size:14px}
+.shelf-flyout-head button.flat {padding:4px}
+.nk.shelf-book-menu {width:min(216px,92vw);gap:3px;padding:11px}
+.shelf-book-menu .shelf-flyout-head,.shelf-menu-label {padding-inline:7px;color:var(--text-secondary);font-size:12px}
+.shelf-menu-label {border-top:1px solid var(--border);padding-top:10px;margin:5px 0 2px;font-weight:550}
+.shelf-book-menu>button.flat {justify-content:flex-start;gap:9px}
+.shelf-book-menu select {margin-block:2px}
+.nk.shelf-new {width:min(780px,94vw);background:var(--bg-elevated)}
+.shelf-new .shelf-new-fields {display:grid;gap:24px}
+.shelf-new .shelf-genres {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.shelf-new .shelf-genres .nw-card {display:block;padding:12px 14px;text-align:left;border-radius:9px}
+.shelf-new .nw-pill {border-radius:24px;padding:6px 13px}
+.shelf-optionals {display:grid;grid-template-columns:1fr 1fr;gap:15px;margin-top:12px}
+.shelf-optionals label {display:grid;gap:5px}
+.shelf-new footer p {font-size:12.5px;color:var(--text-secondary)}
+.shelf-new footer button.ink {min-height:37px;padding-inline:16px}
+@container shelf (max-width:900px) {
+  .shelf-book.shelf-lead {padding:20px;gap:18px}
+  .shelf-lead .shelf-book-actions {max-width:205px;justify-content:flex-start}
+  .shelf-shortcuts {order:3;margin-right:0;gap:2px}
+  .shelf-toolbar {align-items:flex-start;flex-direction:column}
+  .shelf-scope button[aria-pressed=true]::after {bottom:-4px}
+  .shelf-controls {width:100%}
+  .shelf-search {flex:1;min-width:140px}
+}
+@container shelf (max-width:640px) {
+  .shelf-start {grid-template-columns:minmax(0,1fr);padding:18px;gap:20px}
+  .shelf-welcome {display:flex;align-items:center;gap:14px;text-align:left}
+  .shelf-welcome h2 {font-size:20px}
+  .shelf-welcome svg {width:58px;height:45px;margin:0}
+  .shelf-book,.shelf-book.shelf-lead {flex-wrap:wrap;gap:15px;padding:16px}
+  .shelf-lead .shelf-cover {width:72px;height:102px}
+  .shelf-lead .shelf-cover span {font-size:13px}
+  .shelf-book-actions,.shelf-lead .shelf-book-actions {width:100%;max-width:none;justify-content:flex-start}
+  .shelf-shortcuts {order:0;margin:0 auto 0 0}
+  .shelf-library .shelf-lead button.shelf-name {font-size:21px}
+  .shelf-commands {gap:5px}.shelf-commands button {font-size:13px;padding-inline:10px}
+  .shelf-scope {gap:10px}.shelf-scope button {font-size:13px}
+  .shelf-make-folder {float:none}.shelf-links {margin-top:6px}
+}
+@media(max-width:640px){
+  .shelf-page {padding-inline:16px}
+  .shelf-new .shelf-genres {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .shelf-optionals {grid-template-columns:minmax(0,1fr)}
+}

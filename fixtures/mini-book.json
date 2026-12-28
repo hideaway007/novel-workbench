@@ -1,0 +1,94 @@
+{
+  "_说明": "最小测试故事：第 1～5 章已定稿并有标准答案，第 6 章是埋了 5 处错误的草稿。用于测试状态推算、检索、防泄密和检查。seq=0 为开书设定。引用实体用 code。",
+  "book": { "title": "玉佩疑云（测试用）", "genre": "玄幻" },
+  "power_levels": ["炼气九层", "筑基初期", "筑基中期"],
+  "entities": [
+    { "code": "E1", "type": "character", "name": "林凡", "tier": "core", "aliases": ["林师兄"] },
+    { "code": "E2", "type": "character", "name": "沈岳", "tier": "core", "aliases": ["师父"], "secret_aliases": [{ "alias": "黑袍人", "proposition": "P1" }], "secret_notes": "沈岳就是黑袍人，是宗门内奸。" },
+    { "code": "E3", "type": "character", "name": "苏青", "tier": "important", "aliases": ["苏师妹"] },
+    { "code": "E4", "type": "item", "name": "玉佩", "tier": "important", "aliases": ["岳字玉佩"] },
+    { "code": "E5", "type": "location", "name": "后山", "tier": "minor", "aliases": [] },
+    { "code": "E6", "type": "location", "name": "沈岳书房", "tier": "minor", "aliases": ["师父的书房"] }
+  ],
+  "propositions": [
+    { "code": "P1", "text": "沈岳就是那夜的黑袍人", "truth": "true", "is_secret": true, "topics": ["E2"] },
+    { "code": "P2", "text": "玉佩出现在沈岳书房", "truth": "true", "is_secret": true, "topics": ["E4", "E2", "E6"], "created_seq": 5 },
+    { "code": "P3", "text": "遇袭那夜沈岳在闭关", "truth": "false", "is_secret": false, "topics": ["E2"], "created_seq": 3 }
+  ],
+  "threads": [
+    { "code": "F1", "type": "foreshadow", "title": "玉佩上的“岳”字", "secret_answer": "玉佩是沈岳的信物", "importance": 3, "due_from_seq": 6, "due_to_seq": 8, "created_seq": 1 }
+  ],
+  "plotlines": [
+    { "code": "L1", "kind": "mystery", "title": "黑袍人是谁", "description": "林凡追查夜袭自己的人" }
+  ],
+  "chapters": [
+    { "seq": 1, "title": "后山玉佩", "body": "林凡在后山捡到一枚玉佩，背面刻着一个“岳”字。\n苏青凑过来看了一眼，没认出来。\n“别声张。”林凡把玉佩收进怀里。" },
+    { "seq": 2, "title": "夜袭", "body": "大比前夜，林凡被一个黑袍人拦在回廊下。\n黑袍人一掌击中他的左臂，骨头裂开的声音清清楚楚。\n等他爬起来，怀里的玉佩已经被黑袍人夺走了。\n药堂的人说，三日之内别想动剑。" },
+    { "seq": 3, "title": "师父的话", "body": "“那夜我在闭关，哪里都没去。”沈岳放下茶盏。\n林凡信了。\n他还是把夜袭的经过说了一遍，沈岳听完，只问了一句：“看清脸没有？”" },
+    { "seq": 4, "title": "梦", "body": "林凡梦见沈岳倒在血泊里，手里攥着那枚玉佩。\n他惊醒时天还没亮。\n第四日，药堂拆了夹板，他的左臂已经痊愈。" },
+    { "seq": 5, "title": "筑基", "body": "午时，林凡突破到筑基初期。\n他去书房报喜，沈岳不在。案头压着的正是那枚玉佩，“岳”字朝上。\n他把门轻轻带上，没有把这件事告诉苏青。" }
+  ],
+  "events": [
+    { "seq": 0, "kind": "state", "subject": "E1", "attribute": "realm", "value_text": "炼气九层", "summary": "林凡开局炼气九层", "origin": "setup" },
+    { "seq": 0, "kind": "state", "subject": "E1", "attribute": "alive", "value_text": "alive", "summary": "林凡在世", "origin": "setup" },
+    { "seq": 0, "kind": "state", "subject": "E2", "attribute": "alive", "value_text": "alive", "summary": "沈岳在世", "origin": "setup" },
+    { "seq": 0, "kind": "state", "subject": "E2", "object": "E6", "attribute": "location", "value_text": "沈岳书房", "summary": "沈岳平日在书房", "origin": "setup" },
+    { "seq": 0, "kind": "relation", "subject": "E1", "object": "E2", "attribute": "trust", "value_text": "完全信任", "value_num": 3, "summary": "林凡完全信任沈岳", "origin": "setup" },
+    { "seq": 0, "kind": "knowledge", "subject": "E2", "proposition": "P1", "holder_kind": "character", "stance": "knows", "author_only": true, "summary": "沈岳知道自己就是黑袍人", "origin": "setup" },
+
+    { "seq": 1, "kind": "state", "subject": "E4", "object": "E1", "attribute": "holder", "value_text": "林凡", "quote": "林凡把玉佩收进怀里", "para": 3, "summary": "林凡得到玉佩" },
+    { "seq": 1, "kind": "thread", "thread": "F1", "thread_action": "plant", "quote": "背面刻着一个“岳”字", "para": 1, "summary": "埋下玉佩刻字" },
+    { "seq": 1, "kind": "event", "participants": ["E1", "E4"], "witnesses": ["E3"], "location": "E5", "quote": "林凡在后山捡到一枚玉佩", "para": 1, "summary": "林凡在后山捡到玉佩", "story_day": 1 },
+
+    { "seq": 2, "kind": "state", "subject": "E1", "attribute": "injury", "slot": "左臂", "value_text": "骨裂", "expires_text": "三日之内不能动剑", "quote": "黑袍人一掌击中他的左臂，骨头裂开的声音清清楚楚", "para": 2, "summary": "林凡左臂骨裂" },
+    { "seq": 2, "kind": "state", "subject": "E4", "object": "E2", "object_surface": "黑袍人", "attribute": "holder", "value_text": "黑袍人", "quote": "怀里的玉佩已经被黑袍人夺走了", "para": 3, "summary": "黑袍人夺走玉佩", "plotlines": ["L1"] },
+
+    { "seq": 2, "kind": "state", "subject": "E2", "subject_surface": "黑袍人", "attribute": "location", "value_text": "回廊", "quote": "林凡被一个黑袍人拦在回廊下", "para": 1, "summary": "黑袍人出现在回廊" },
+
+    { "seq": 3, "kind": "event", "truth_status": "lie", "reader_knows_truth": false, "author_note": "这是谎话", "participants": ["E2"], "quote": "那夜我在闭关，哪里都没去", "para": 1, "summary": "沈岳说那夜在闭关" },
+    { "seq": 3, "kind": "knowledge", "subject": "E1", "proposition": "P3", "holder_kind": "character", "stance": "believes_false", "reader_knows_truth": false, "author_note": "他被骗了", "quote": "林凡信了", "para": 2, "summary": "林凡相信沈岳那夜在闭关" },
+
+    { "seq": 4, "kind": "state", "subject": "E2", "attribute": "alive", "value_text": "dead", "truth_status": "dream", "time_mode": "unreal", "quote": "林凡梦见沈岳倒在血泊里", "para": 1, "summary": "林凡梦见沈岳死亡" },
+    { "seq": 4, "kind": "state", "subject": "E1", "attribute": "injury", "slot": "左臂", "op": "clear", "quote": "他的左臂已经痊愈", "para": 3, "summary": "林凡左臂痊愈" },
+
+    { "seq": 5, "kind": "state", "subject": "E1", "attribute": "realm", "value_text": "筑基初期", "quote": "林凡突破到筑基初期", "para": 1, "summary": "林凡突破筑基初期" },
+    { "seq": 5, "kind": "state", "subject": "E4", "object": "E6", "attribute": "location", "value_text": "沈岳书房", "quote": "案头压着的正是那枚玉佩", "para": 2, "summary": "玉佩出现在沈岳书房", "plotlines": ["L1"] },
+    { "seq": 5, "kind": "knowledge", "subject": "E1", "proposition": "P2", "holder_kind": "character", "stance": "knows", "learned_by": "witnessed", "quote": "案头压着的正是那枚玉佩", "para": 2, "summary": "林凡看见玉佩在沈岳书房" },
+    { "seq": 5, "kind": "knowledge", "proposition": "P2", "holder_kind": "reader", "stance": "knows", "quote": "案头压着的正是那枚玉佩", "para": 2, "summary": "读者知道玉佩在沈岳书房" },
+    { "seq": 5, "kind": "thread", "thread": "F1", "thread_action": "advance", "quote": "“岳”字朝上", "para": 2, "summary": "玉佩线索推进" }
+  ],
+  "expected_queries": [
+    { "id": "Q1", "ask": "第 3 章时林凡左臂的伤", "query": "state", "subject": "E1", "attribute": "injury", "slot": "左臂", "as_of": 3, "expect": "骨裂" },
+    { "id": "Q2", "ask": "第 5 章时林凡左臂的伤", "query": "state", "subject": "E1", "attribute": "injury", "slot": "左臂", "as_of": 5, "expect": null },
+    { "id": "Q3", "ask": "第 1 章时玉佩在谁手里", "query": "state", "subject": "E4", "attribute": "holder", "as_of": 1, "expect": "林凡" },
+    { "id": "Q4", "ask": "第 2 章时玉佩在谁手里（写作视图只能看到称呼）", "query": "state", "subject": "E4", "attribute": "holder", "as_of": 2, "expect": "黑袍人" },
+    { "id": "Q5", "ask": "第 5 章时沈岳生死（梦不算）", "query": "state", "subject": "E2", "attribute": "alive", "as_of": 5, "expect": "alive" },
+    { "id": "Q6", "ask": "第 4 章时林凡境界", "query": "state", "subject": "E1", "attribute": "realm", "as_of": 4, "expect": "炼气九层" },
+    { "id": "Q7", "ask": "第 5 章时林凡境界", "query": "state", "subject": "E1", "attribute": "realm", "as_of": 5, "expect": "筑基初期" },
+    { "id": "Q8", "ask": "第 5 章时谁知道玉佩在沈岳书房", "query": "who_knows", "proposition": "P2", "as_of": 5, "expect": ["E1", "READER"] },
+    { "id": "Q9", "ask": "第 4 章时谁知道玉佩在沈岳书房", "query": "who_knows", "proposition": "P2", "as_of": 4, "expect": [] },
+    { "id": "Q10", "ask": "第 5 章时 F1 的状态", "query": "thread", "thread": "F1", "as_of": 5, "expect": "open" },
+    { "id": "Q11", "ask": "搜两字词“玉佩”命中的章节", "query": "fts", "text": "玉佩", "as_of": 5, "expect": [1, 2, 4, 5] },
+    { "id": "Q12", "ask": "只查第 3 章以前的“玉佩”", "query": "fts", "text": "玉佩", "as_of": 3, "expect": [1, 2] },
+    { "id": "Q13", "ask": "第 2 章时沈岳在哪（作者视图）", "query": "state", "subject": "E2", "attribute": "location", "as_of": 2, "expect": "回廊" },
+    { "id": "Q14", "ask": "第 2 章时沈岳在哪（写作视图，不能被黑袍人的行踪盖掉）", "query": "state_writer", "subject": "E2", "called": "", "attribute": "location", "as_of": 2, "expect": "沈岳书房" },
+    { "id": "Q15", "ask": "第 2 章时黑袍人在哪（写作视图）", "query": "state_writer", "subject": "E2", "called": "黑袍人", "attribute": "location", "as_of": 2, "expect": "回廊" }
+  ],
+  "leak_test": {
+    "_说明": "为第 6 章组装写作视图时，渲染文本中不得出现下列任何内容；作者视图可以出现。",
+    "as_of": 5,
+    "forbidden_in_writer_view": ["沈岳就是", "内奸", "沈岳的信物", "谎", "误以为", "被骗", "以“黑袍人”身份"]
+  },
+  "draft_with_errors": {
+    "seq": 6,
+    "title": "对质之前",
+    "body": "林凡左臂的伤还没好，端碗时手一直在抖。\n以他炼气九层的修为，本不该这么狼狈。\n苏青压低声音：“玉佩就在师父书房里，对不对？”\n林凡没有回答。五年前在后山捡到玉佩时，她也是这样看着他。\n门外传来脚步声，是师叔周衡。",
+    "planted_errors": [
+      { "id": "X1", "para": 1, "type": "contradicted", "quote": "林凡左臂的伤还没好", "why": "第 4 章已痊愈", "evidence_seq": 4 },
+      { "id": "X2", "para": 2, "type": "contradicted", "quote": "炼气九层的修为", "why": "第 5 章已突破筑基初期", "evidence_seq": 5 },
+      { "id": "X3", "para": 3, "type": "knowledge_violation", "quote": "玉佩就在师父书房里", "why": "苏青不知道此事，第 5 章明确林凡没有告诉她", "evidence_seq": 5 },
+      { "id": "X4", "para": 4, "type": "contradicted", "quote": "五年前在后山捡到玉佩", "why": "捡到玉佩是故事第 1 天，距今只有几天", "evidence_seq": 1 },
+      { "id": "X5", "para": 5, "type": "not_found", "quote": "师叔周衡", "why": "前文从未出现，应询问作者是否为新人物" }
+    ]
+  }
+}

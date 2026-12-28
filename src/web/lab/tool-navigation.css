@@ -1,0 +1,66 @@
+.nk.lab.nk-page {
+  padding-top: clamp(24px, 3vw, 38px);
+  font-size: 14px;
+  gap: 20px;
+}
+.lab .tool-heading h1 { font-size: 26px; line-height: 1.38 }
+.lab .tool-heading p { margin-top: 4px; color: var(--text-secondary); font-size: 14px }
+.lab .tool-heading .tool-context { gap: 12px; min-width: 0 }
+.lab .tool-context label {
+  display: flex; align-items: center; gap: 9px; min-width: 0;
+  color: var(--text-secondary); font-size: 13px;
+}
+.lab .tool-context button { min-height: 35px }
+.lab .tool-context label select { background: var(--bg-elevated) }
+.lab .tool-navigation {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
+  position: sticky; top: 0; z-index: 4;
+  padding: 10px 0 14px; margin-top: -5px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-canvas);
+}
+.lab .tool-navigation .tool-category {
+  color: var(--text-secondary); font-size: 13px;
+  border-left: 1px solid var(--border-strong); padding-left: 16px; line-height: 1.4;
+}
+.lab .tool-neighbours { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0 }
+.lab .tool-navigation button { min-height: 36px; font-size: 14px; gap: 8px; padding: 6px 12px }
+.lab .tool-navigation .tool-switch { color: var(--text-primary); background: var(--bg-elevated) }
+.lab .tool-neighbours button { border-color: transparent; background: transparent }
+.lab .tool-neighbours button[aria-pressed=true] {
+  background: var(--accent-soft); border-color: transparent; color: var(--accent); font-weight: 600;
+}
+.lab .lab-preview-pane { top: 76px }
+.lab .tool-collection {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 24px 32px;
+  padding: 24px 28px 28px;
+}
+.lab .tool-collection section { min-width: 0 }
+.lab .tool-collection h3 {
+  margin-bottom: 6px; border-bottom: 1px solid var(--border);
+  padding: 0 10px 8px; color: var(--text-secondary); font-weight: 500; font-size: 13px;
+}
+.lab .tool-collection button {
+  width: 100%; padding: 10px; gap: 13px; justify-content: flex-start;
+  background: transparent; border-color: transparent; text-align: left;
+}
+.lab .tool-collection button[aria-pressed=true] { background: var(--accent-soft) }
+.lab .tool-collection button svg { color: var(--accent); flex: none }
+.lab .tool-collection button span { min-width: 0; flex: 1 }
+.lab .tool-collection b { color: var(--text-primary); font-size: 14px; font-weight: 600 }
+.lab .tool-collection small { display: block; margin-top: 2px; font-size: 13px; font-weight: 400 }
+@media (max-width: 1120px) {
+  .lab .tool-navigation { gap: 8px }
+  .lab .tool-navigation .tool-category { display: none }
+  .lab .tool-navigation button { padding-inline: 9px }
+}
+@media (max-width: 880px) {
+  .lab .tool-heading .tool-context { gap: 8px; flex-wrap: wrap }
+  .lab .tool-navigation { position: static }
+  .lab .tool-neighbours { flex: 1 1 300px }
+}
+@media (max-width: 650px) {
+  .lab .tool-collection { grid-template-columns: 1fr; padding: 18px; gap: 18px }
+  .lab .tool-heading .tool-context label { flex-basis: 100%; flex-wrap: wrap }
+  .lab .tool-heading .tool-context label select { flex: 1; max-width: 100% !important }
+}

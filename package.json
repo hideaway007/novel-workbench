@@ -1,0 +1,143 @@
+{
+  "name": "novel-workbench",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI 长篇网文工作台（本地桌面版与浏览器版同核）",
+  "license": "MIT",
+  "author": "hideaway007",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hideaway007/novel-workbench.git"
+  },
+  "homepage": "https://github.com/hideaway007/novel-workbench#readme",
+  "bugs": {
+    "url": "https://github.com/hideaway007/novel-workbench/issues"
+  },
+  "type": "module",
+  "main": "dist/desktop/main.js",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:server": "tsx watch src/server/index.ts",
+    "dev:web": "vite",
+    "build": "npm run build:web && npm run build:server && npm run build:desktop",
+    "build:html": "node scripts/build-single-html.mjs",
+    "build:web": "vite build",
+    "build:server": "tsc -p tsconfig.server.json && node -e \"const fs=require('node:fs');fs.mkdirSync('dist/server/server/db/migrations',{recursive:true});for(const f of fs.readdirSync('src/server/db/migrations'))if(!f.startsWith('.')&&f.endsWith('.sql'))fs.copyFileSync('src/server/db/migrations/'+f,'dist/server/server/db/migrations/'+f);fs.mkdirSync('dist/server/server/memory',{recursive:true});fs.copyFileSync('src/server/memory/queries.sql','dist/server/server/memory/queries.sql')\"",
+    "build:desktop": "node -e \"require('node:fs').rmSync('dist/desktop',{recursive:true,force:true})\" && tsc -p tsconfig.desktop.json",
+    "start": "node dist/server/server/index.js",
+    "start:community": "node dist/server/server/creator-service.js",
+    "desktop:dev": "npm run build:desktop && node scripts/desktop-dev.mjs",
+    "desktop:pack": "node -e \"require('electron')\" && npm run build && electron-builder --dir -c.electronDist=node_modules/electron/dist -c.npmRebuild=false --publish never && codesign --force --deep --sign - \"release/mac-arm64/叙事工坊.app\" && codesign --verify --deep --strict \"release/mac-arm64/叙事工坊.app\"",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.server.json && tsc --noEmit -p tsconfig.desktop.json",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "eval": "tsx tests/eval/run.ts"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.127",
+    "@ai-sdk/google": "^4.0.148",
+    "@ai-sdk/openai": "^4.0.143",
+    "@ai-sdk/openai-compatible": "^3.0.111",
+    "@hono/node-server": "^2.1.13",
+    "@tanstack/react-query": "^5.108.9",
+    "@tiptap/core": "3.35.3",
+    "@tiptap/extension-document": "3.35.3",
+    "@tiptap/extension-history": "3.35.3",
+    "@tiptap/extension-paragraph": "3.35.3",
+    "@tiptap/extension-text": "3.35.3",
+    "@tiptap/pm": "3.35.3",
+    "@tiptap/react": "3.35.3",
+    "@types/diff": "7.0.2",
+    "ai": "^7.1.17",
+    "better-sqlite3": "^13.2.0",
+    "cmdk": "^1.1.1",
+    "diff": "8.0.4",
+    "fflate": "0.8.4",
+    "hono": "^5.0.5",
+    "lucide-react": "^1.95.0",
+    "radix-ui": "^1.9.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-resizable-panels": "^4.27.7",
+    "stripe": "^23.4.0",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  },
+  "build": {
+    "appId": "com.novelworkbench.local",
+    "productName": "叙事工坊",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "prompts/**/*",
+      "fixtures/**/*",
+      "vendor/**/*",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [
+        "dir"
+      ]
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "asarUnpack": [
+      "**/node_modules/better-sqlite3/**",
+      "prompts/**",
+      "fixtures/**",
+      "vendor/**"
+    ],
+    "extraResources": [
+      {
+        "from": "LICENSE",
+        "to": "licenses/MIT.txt"
+      },
+      {
+        "from": "node_modules/electron/dist/LICENSE",
+        "to": "licenses/Electron.txt"
+      },
+      {
+        "from": "node_modules/electron/dist/LICENSES.chromium.html",
+        "to": "licenses/Chromium.html"
+      },
+      {
+        "from": "vendor/THIRD_PARTY_NOTICES.md",
+        "to": "licenses/THIRD_PARTY_NOTICES.md"
+      },
+      {
+        "from": "vendor/oh-story/LICENSE",
+        "to": "licenses/oh-story/LICENSE"
+      },
+      {
+        "from": "vendor/denova-LICENSE",
+        "to": "licenses/denova-LICENSE"
+      },
+      {
+        "from": "vendor/npm-licenses.txt",
+        "to": "licenses/npm-licenses.txt"
+      }
+    ]
+  }
+}
