@@ -23,7 +23,7 @@ import type { ProviderPreset, ReaderFont, TestModelResult, UiTheme } from '../..
 import type { ModelConfig, ModelRole, ProviderConfig } from '../../shared/contracts';
 import { api, formatBytes, formatLocalTime } from '../api/client';
 import {
-  activateProvider, assertProbe, connectionError, localEndpoint, probeConnection, providerDefaults,
+  activateProvider, assertProbe, connectionError, localEndpoint, probeConnection, providerBadge, providerDefaults,
   refreshModelQueries, textRoles, usableProbe, validateProvider, type SavedProvider,
 } from '../components/modelActivation';
 import { useUiStore } from '../store/ui';
@@ -110,6 +110,12 @@ function ProvidersTab() {
   const modelsQuery = useQuery({ queryKey: ['models'], queryFn: api.getModels });
   const presetsQuery = useQuery({ queryKey: ['presets'], queryFn: api.listPresets });
   const providersQuery = useQuery({ queryKey: ['providers'], queryFn: api.listProviders });
+  const statusQuery = useQuery({ queryKey: ['system-status'], queryFn: api.getSystemStatus });
+  const bridgeStatusQuery = useQuery({
+    queryKey: ['agent-bridge-status'],
+    queryFn: api.getAgentBridgeStatus,
+    enabled: !window.__STANDALONE_HTML__,
+  });
 
   const [selectedId, setSelectedId] = useState<string>('');
   const [label, setLabel] = useState<string>('');
@@ -213,7 +219,42 @@ function ProvidersTab() {
     onError: error => pushToast(connectionError(error), 'error'),
   });
 
-  const pending = submit.isPending || deleteMutation.isPending;
+  const quickSwitchMutation = useMutation({
+    mutationFn: async (provider: SavedProvider) => {
+      const defaults = providerDefaults(provider, presets.find((x) => x.id === provider.id), roles);
+      const model =
+        defaults.model.trim() ||
+        (provider.type === 'agent-bridge' ? 'desktop-agent' : provider.type === 'local-cli' ? 'default' : '');
+      if (!model) {
+        selectExisting(provider);
+        throw new Error(`请先为「${provider.label}」填写模型名后再启用。`);
+      }
+      const structuredMode =
+        provider.type === 'local-cli' || provider.type === 'agent-bridge' || provider.id === 'deepseek'
+          ? 'prompt'
+          : 'native';
+      await api.updateModels({
+        applyToAllCore: {
+          providerId: provider.id,
+          model,
+          contextWindow: defaults.contextWindow,
+          maxOutputTokens: defaults.maxOutputTokens,
+          temperature: null,
+          structuredMode,
+          priceInputPerM: null,
+          priceOutputPerM: null,
+        },
+      });
+      await refreshModelQueries(queryClient);
+      return provider.label;
+    },
+    onSuccess: (name) => {
+      pushToast(`已一键切换为「${name}」（全部 6 个核心角色生效）`, 'ok');
+    },
+    onError: (err) => pushToast(connectionError(err), 'error'),
+  });
+
+  const pending = submit.isPending || deleteMutation.isPending || quickSwitchMutation.isPending;
   if (providersQuery.isError || modelsQuery.isError || presetsQuery.isError) {
     return <p role="alert" style={{ color: 'var(--danger)' }}>无法读取本机模型配置，请检查工作台服务后重新打开设置。</p>;
   }
@@ -223,7 +264,15 @@ function ProvidersTab() {
       <div className="settings-connection">
         <div>
           <strong><Zap size={16} />已配置 {6 - missing} / 6 个写作角色</strong>
-          {roles.writer && <span>写手模型　{roles.writer.model}</span>}
+          {roles.writer && (
+            <span>
+              当前写作　
+              {providers.find((p) => p.id === roles.writer?.providerId)?.label || roles.writer.providerId}
+              {statusQuery.data?.writerProviderType === 'agent-bridge'
+                ? `（${statusQuery.data.activeBridgeAgent ? `当前接单：${statusQuery.data.activeBridgeAgent}` : '等待桌面 Agent 接单'}）`
+                : ` · ${roles.writer.model}`}
+            </span>
+          )}
         </div>
         {missing > 0 && readyUnboundProvider && !selectedId && (
           <button type="button" className="nw-btn-secondary rounded-md px-3 py-1.5" onClick={() => selectExisting(readyUnboundProvider)}>
@@ -236,25 +285,51 @@ function ProvidersTab() {
           <section className="settings-saved">
             <h2>已保存的服务商</h2>
             <div className="settings-list">
-              {providers.map(p => (
+              {providers.map(p => {
+                const usedCount = textRoles.filter(role => roles?.[role]?.providerId === p.id).length;
+                return (
                 <div key={p.id} className="settings-provider-row">
                   <button type="button" aria-label={p.label} className="settings-edit-provider" onClick={() => selectExisting(p)}>
                     <span className="settings-provider-name">
-                      <b>{p.label}</b>
+                      <b>
+                        {p.label}
+                        {usedCount > 0 && (
+                          <span
+                            className="ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium"
+                            style={{ backgroundColor: 'var(--success-soft)', color: 'var(--success)' }}
+                          >
+                            当前使用中 · {usedCount}/6
+                            {p.type === 'agent-bridge' && statusQuery.data?.activeBridgeAgent
+                              ? ` · ${statusQuery.data.activeBridgeAgent}`
+                              : ''}
+                          </span>
+                        )}
+                      </b>
                       <small>{p.type}</small>
                     </span>
                     <span className="settings-key-state">
                       <KeyRound size={13} />
-                      {p.hasKey ? '密钥已存本机' : localEndpoint(p) ? '本机接口' : '未填密钥'}
+                      {providerBadge(p)}
                     </span>
                     <span className="settings-edit-label">配置<ChevronRight size={15}/></span>
                   </button>
+                  {usedCount < 6 && (p.hasKey || localEndpoint(p)) && (
+                    <button
+                      type="button"
+                      onClick={() => quickSwitchMutation.mutate(p)}
+                      className="nw-btn-secondary shrink-0 rounded-md px-2.5 py-1 text-[12px]"
+                      title="无需重跑测试，直接将六个核心角色切换为此服务商"
+                    >
+                      切换使用
+                    </button>
+                  )}
                   <button type="button" title="移除该服务商" aria-label={'移除服务商 ' + p.label}
                     className="settings-remove-provider" onClick={() => deleteMutation.mutate(p.id)}>
                     <Trash2 size={15} strokeWidth={1.5}/>
                   </button>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </section>
         )}
@@ -316,7 +391,18 @@ function ProvidersTab() {
               <span style={{ color: 'var(--text-secondary)' }}>接口协议</span>
               <select
                 value={type}
-                onChange={(e) => { setType(e.target.value as z.infer<typeof ProviderConfig>['type']); resetProbe(); }}
+                onChange={(e) => {
+                  const nextType = e.target.value as z.infer<typeof ProviderConfig>['type'];
+                  setType(nextType);
+                  if (nextType === 'agent-bridge') {
+                    setBaseURL('');
+                    if (!testModelName.trim()) setTestModelName('desktop-agent');
+                  } else if (nextType === 'local-cli') {
+                    if (!baseURL.trim()) setBaseURL('codex');
+                    if (!testModelName.trim()) setTestModelName('default');
+                  }
+                  resetProbe();
+                }}
                 className="w-full rounded-md border px-3 py-2 text-[13.5px] outline-none"
                 style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}
               >
@@ -324,40 +410,96 @@ function ProvidersTab() {
                 <option value="openai">OpenAI 官方</option>
                 <option value="anthropic">Anthropic Claude</option>
                 <option value="google">Google Gemini</option>
+                <option value="local-cli">本机登录 CLI（Codex / Claude Code，免 API）</option>
+                <option value="agent-bridge">桌面 Agent 接力（T3 Code / Antigravity / Codex 桌面端，免 API）</option>
               </select>
             </label>
           </div>
 
-          <label className="block space-y-1.5 text-[12.5px]">
-            <span style={{ color: 'var(--text-secondary)' }}>接口地址（Base URL，官方协议可留空）</span>
-            <input
-              value={baseURL}
-              onChange={(e) => { setBaseURL(e.target.value); resetProbe(); }}
-              placeholder="例如 https://api.deepseek.com/v1"
-              className="w-full rounded-md border px-3 py-2 text-[13.5px] outline-none"
-              style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}
-            />
-          </label>
+          {type !== 'agent-bridge' && (
+            <label className="block space-y-1.5 text-[12.5px]">
+              <span style={{ color: 'var(--text-secondary)' }}>
+                {type === 'local-cli'
+                  ? '本机 CLI 命令（如 codex、claude，或可执行文件完整路径）'
+                  : '接口地址（Base URL，官方协议可留空）'}
+              </span>
+              <input
+                value={baseURL}
+                onChange={(e) => { setBaseURL(e.target.value); resetProbe(); }}
+                placeholder={type === 'local-cli' ? '例如 codex 或 claude' : '例如 https://api.deepseek.com/v1'}
+                className="w-full rounded-md border px-3 py-2 text-[13.5px] outline-none"
+                style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}
+              />
+            </label>
+          )}
 
-          <label className="block space-y-1.5 text-[12.5px]">
-            <span className="flex items-center justify-between" style={{ color: 'var(--text-secondary)' }}>
-              <span>API 密钥</span>
-              {currentStored?.hasKey && (
-                <span className="text-[11.5px]" style={{ color: 'var(--success)' }}>
-                  密钥已安全存储于本机（权限 0600）；留空保存将保持不变
-                </span>
-              )}
-            </span>
-            <input
-              type="password"
-              autoComplete="off"
-              value={apiKey}
-              onChange={(e) => { setApiKey(e.target.value); resetProbe(); }}
-              placeholder={currentStored?.hasKey ? '已保存（输入新密钥可覆盖）' : '填入服务商密钥，本地 Ollama 可留空'}
-              className="w-full rounded-md border px-3 py-2 text-[13.5px] outline-none"
-              style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}
-            />
-          </label>
+          {type === 'local-cli' && bridgeStatusQuery.data && (
+            <div
+              className="rounded-md border px-3.5 py-2.5 text-[12px] leading-relaxed"
+              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-canvas)', color: 'var(--text-secondary)' }}
+            >
+              <div className="font-medium" style={{ color: 'var(--text-primary)' }}>本机 CLI 检测结果（免 API 密钥，直接复用本机登录态）</div>
+              <div className="mt-1 flex flex-wrap gap-3">
+                {bridgeStatusQuery.data.localClis.map((cli) => (
+                  <span key={cli.kind}>
+                    <code>{cli.command}</code>：
+                    <strong style={{ color: cli.installed ? 'var(--success)' : 'var(--text-muted)' }}>
+                      {cli.installed ? `已安装 (${cli.resolvedPath})` : '未检测到'}
+                    </strong>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {type === 'agent-bridge' && bridgeStatusQuery.data && (
+            <div
+              className="space-y-2 rounded-md border px-3.5 py-3 text-[12px] leading-relaxed"
+              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-canvas)', color: 'var(--text-secondary)' }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <strong style={{ color: 'var(--text-primary)' }}>
+                  桌面 Agent / MCP 接入配置（Codex 桌面端 · Antigravity · T3 Code · Claude Desktop 通用）
+                </strong>
+                <button
+                  type="button"
+                  className="nw-btn-secondary rounded px-2.5 py-1 text-[11.5px]"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(JSON.stringify(bridgeStatusQuery.data.mcpConfigSnippet, null, 2));
+                    pushToast('已复制 MCP 配置 JSON。', 'ok');
+                  }}
+                >
+                  复制 MCP 配置
+                </button>
+              </div>
+              <p>启用后不调用任何收费 API。工作台点生成时会在顶部弹出接力条：可由已接入 MCP 的桌面 Agent 自动领取并写回，也可一键复制提示词手动粘贴回传。</p>
+              <pre className="overflow-auto rounded border p-2 text-[11px]" style={{ borderColor: 'var(--border)', color: 'var(--text-primary)' }}>
+                {JSON.stringify(bridgeStatusQuery.data.mcpConfigSnippet, null, 2)}
+              </pre>
+            </div>
+          )}
+
+          {type !== 'local-cli' && type !== 'agent-bridge' && (
+            <label className="block space-y-1.5 text-[12.5px]">
+              <span className="flex items-center justify-between" style={{ color: 'var(--text-secondary)' }}>
+                <span>API 密钥</span>
+                {currentStored?.hasKey && (
+                  <span className="text-[11.5px]" style={{ color: 'var(--success)' }}>
+                    密钥已安全存储于本机（权限 0600）；留空保存将保持不变
+                  </span>
+                )}
+              </span>
+              <input
+                type="password"
+                autoComplete="off"
+                value={apiKey}
+                onChange={(e) => { setApiKey(e.target.value); resetProbe(); }}
+                placeholder={currentStored?.hasKey ? '已保存（输入新密钥可覆盖）' : '填入服务商密钥，本地 Ollama 可留空'}
+                className="w-full rounded-md border px-3 py-2 text-[13.5px] outline-none"
+                style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}
+              />
+            </label>
+          )}
 
           <label className="block space-y-1.5 text-[12.5px]">
               <span style={{ color: 'var(--text-secondary)' }}>写作模型名</span>
@@ -543,6 +685,12 @@ function ModelsTab() {
     setRoles((prev) => ({ ...prev, [key]: { ...existing, ...patch } }));
   };
 
+  const modelsDirty = Boolean(
+    modelsQuery.data &&
+      (concurrency !== modelsQuery.data.concurrency ||
+        JSON.stringify(roles) !== JSON.stringify(modelsQuery.data.roles)),
+  );
+
   if (modelsQuery.isError || providersQuery.isError) {
     return <p role="alert" style={{ color: 'var(--danger)' }}>本机模型配置读取失败，请检查工作台服务。</p>;
   }
@@ -725,15 +873,20 @@ function ModelsTab() {
       </div>
 
       <p className="text-[12px]" style={{ color: 'var(--text-secondary)' }}>保存时会用简短样例测试新选的文本模型，可能计入用量。向量检索单独配置，不参与上述测试。</p>
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-4">
         <button
           type="button"
           onClick={() => saveMutation.mutate()}
-          disabled={saveMutation.isPending}
+          disabled={saveMutation.isPending || !modelsDirty}
           className="nw-btn-primary rounded-md px-4 py-2 text-[13px] font-medium disabled:opacity-50"
         >
-          {saveMutation.isPending ? '正在验证与保存…' : '保存角色分工'}
+          {saveMutation.isPending ? '正在验证与保存…' : modelsDirty ? '保存角色分工' : '已保存'}
         </button>
+        {modelsDirty && !saveMutation.isPending && (
+          <span className="text-[12.5px] font-medium" style={{ color: 'var(--warning)' }}>
+            有未保存改动，离开页面前请点击保存
+          </span>
+        )}
         {savedNotice && (
           <span role={saveError ? 'alert' : 'status'} className="text-[13px]" style={{ color: saveError ? 'var(--danger)' : 'var(--success)' }}>
             {savedNotice}

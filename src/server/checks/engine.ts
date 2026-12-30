@@ -17,7 +17,7 @@ import {
 } from '../../shared/text.js';
 import { writeTx, type SqliteDb } from '../db/connection.js';
 import { parseBookSettings } from '../db/planning-repo.js';
-import { getModelsSettings } from '../db/settings.js';
+import { getModelsSettings, listStoredProviders } from '../db/settings.js';
 import { AppError } from '../errors.js';
 import type { JobExecutor } from '../jobs/executor.js';
 import type { LlmGateway } from '../llm/gateway.js';
@@ -961,27 +961,42 @@ export function registerCheckAndAutofixJobs(
     let snap = ensureSnapshotRevision(db, chId);
     const autoAfterDraft = Boolean(ctx.job.params.autoAfterDraft);
 
-    // 第 0 步：处理待确认标记
-    ctx.emitProgress('resolve_marker', '核对正文里的待确认标记', 0, 1);
-    snap = await resolveDraftMarkers(db, gateway, ch.book_id, chId, ch.seq, snap, ctx.job.id, ctx.signal);
+    const modelRoles = getModelsSettings(db).roles;
+    const storedProviders = listStoredProviders(db);
+    const checkerProvider = modelRoles.checker
+      ? storedProviders.find((p) => p.id === modelRoles.checker?.providerId) ?? null
+      : null;
+    const writerProvider = modelRoles.writer
+      ? storedProviders.find((p) => p.id === modelRoles.writer?.providerId) ?? null
+      : null;
+    const isBridgeAutoCheck = autoAfterDraft && checkerProvider?.type === 'agent-bridge';
+    const isBridgeWriter = writerProvider?.type === 'agent-bridge';
+
+    // 第 0 步：处理待确认标记（桌面 Agent 接力写后自动检查不触发额外 AI 接力单，交由 C02 提示作者）
+    if (!isBridgeAutoCheck) {
+      ctx.emitProgress('resolve_marker', '核对正文里的待确认标记', 0, 1);
+      snap = await resolveDraftMarkers(db, gateway, ch.book_id, chId, ch.seq, snap, ctx.job.id, ctx.signal);
+    }
 
     const requested = Array.isArray(ctx.job.params.checks)
       ? (ctx.job.params.checks as string[])
-      : [
-          'C01',
-          'C02',
-          'C03',
-          'C04',
-          'C05',
-          'C06',
-          'C07',
-          'C08',
-          'C09',
-          'C10',
-          'C11',
-          'C12',
-          ...(ch.is_key === 1 ? ['C13'] : []),
-        ];
+      : isBridgeAutoCheck
+        ? ['C01', 'C02', 'C03', 'C04', 'C05']
+        : [
+            'C01',
+            'C02',
+            'C03',
+            'C04',
+            'C05',
+            'C06',
+            'C07',
+            'C08',
+            'C09',
+            'C10',
+            'C11',
+            'C12',
+            ...(ch.is_key === 1 ? ['C13'] : []),
+          ];
 
     for (let i = 0; i < requested.length; i++) {
       if (ctx.signal.aborted) throw new AppError('INTERNAL', '检查已取消。');
@@ -1002,8 +1017,8 @@ export function registerCheckAndAutofixJobs(
       });
     }
 
-    // 仅紧接 AI 写作之后的那次检查才自动运行 autofix_chapter！
-    if (autoAfterDraft) {
+    // 仅紧接 AI 写作之后的那次检查才自动运行 autofix_chapter（桌面 Agent 接力模式下避免自动弹出修补接力单）
+    if (autoAfterDraft && !isBridgeAutoCheck && !isBridgeWriter) {
       const fixableCount = (
         db
           .prepare(`SELECT COUNT(*) AS cnt FROM findings WHERE chapter_id = ? AND status = 'open' AND autofixable = 1`)

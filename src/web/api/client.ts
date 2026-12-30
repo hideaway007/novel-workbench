@@ -13,6 +13,33 @@ import type {
 } from '../../shared/api-types';
 import type { ProviderConfig } from '../../shared/contracts';
 
+export interface AgentBridgeTaskView {
+  id: string;
+  status: 'pending' | 'claimed' | 'completed' | 'failed' | 'cancelled';
+  role: string;
+  promptId: string;
+  model: string;
+  instructions: string;
+  prompt: string;
+  expectsJson: boolean;
+  createdAt: string;
+  claimedBy: string | null;
+  claimedAt: string | null;
+  completedAt: string | null;
+  responsePreview: string | null;
+  errorMessage: string | null;
+}
+
+export interface AgentBridgeStatus {
+  ready: boolean;
+  pendingCount: number;
+  localClis: Array<{ kind: 'codex' | 'claude' | 'gemini'; command: string; resolvedPath: string | null; installed: boolean }>;
+  mcpEntry: string;
+  mcpConfigSnippet: {
+    mcpServers: Record<string, { command: string; args: string[]; env?: Record<string, string> }>;
+  };
+}
+
 export class ApiClientError extends Error {
   readonly code: string;
   readonly status: number;
@@ -477,6 +504,21 @@ export const api = {
     request<{ supersededId: string }>(`/api/ledger/${encodeURIComponent(eventId)}/supersede`, {
       method: 'POST',
       body: JSON.stringify({}),
+    }),
+  getAgentBridgeStatus: () => request<AgentBridgeStatus>('/api/agent-bridge/status'),
+  listAgentBridgeTasks: (status?: string) =>
+    request<{ tasks: AgentBridgeTaskView[] }>(
+      `/api/agent-bridge/tasks${status ? `?status=${encodeURIComponent(status)}` : ''}`,
+    ),
+  completeAgentBridgeTask: (taskId: string, text: string, agentName?: string) =>
+    request<{ task: AgentBridgeTaskView }>(`/api/agent-bridge/tasks/${encodeURIComponent(taskId)}/complete`, {
+      method: 'POST',
+      body: JSON.stringify({ text, agentName }),
+    }),
+  failAgentBridgeTask: (taskId: string, message?: string) =>
+    request<{ task: AgentBridgeTaskView }>(`/api/agent-bridge/tasks/${encodeURIComponent(taskId)}/fail`, {
+      method: 'POST',
+      body: JSON.stringify({ message }),
     }),
 };
 

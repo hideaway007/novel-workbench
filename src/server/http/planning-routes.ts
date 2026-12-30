@@ -70,11 +70,14 @@ type OpeningJob = {
   status: string;
   error: string | null;
   revision: string | null;
+  startedAt: string | null;
+  createdAt: string | null;
 };
 
 function latestOpening(db: SqliteDb, bookId: string, type: string): OpeningJob | undefined {
   return db.prepare(
-    `SELECT id, status, error_message AS error, json_extract(params_json, '$.setupRevision') AS revision
+    `SELECT id, status, error_message AS error, json_extract(params_json, '$.setupRevision') AS revision,
+            started_at AS startedAt, created_at AS createdAt
      FROM jobs WHERE book_id = ? AND type = ? ORDER BY rowid DESC LIMIT 1`,
   ).get(bookId, type) as OpeningJob | undefined;
 }

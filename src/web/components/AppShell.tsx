@@ -22,13 +22,15 @@ import {
   SunMedium,
   X,
 } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { UiTheme } from '../../shared/api-types';
 import { api, formatLocalTime } from '../api/client';
 import { spaceDisclosure, useAuthorSpace } from '../lab/hub';
 import { Modal } from '../studio/common';
 import { useUiStore } from '../store/ui';
 import { CommandPalette } from './CommandPalette';
+import { AgentBridgeDrawer } from './AgentBridgeDrawer';
+import { localEndpoint, providerBadge, providerDefaults, refreshModelQueries } from './modelActivation';
 
 interface AppShellProps {
   children: ReactNode;
@@ -66,9 +68,186 @@ function DataNotice() {
   </>;
 }
 
+function QuickModelSwitcher({
+  status,
+  isError,
+  onOpenSettings,
+}: {
+  status: Awaited<ReturnType<typeof api.getSystemStatus>> | undefined;
+  isError: boolean;
+  onOpenSettings: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const pushToast = useUiStore((s) => s.pushToast);
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const providersQuery = useQuery({ queryKey: ['providers'], queryFn: api.listProviders, enabled: open });
+  const presetsQuery = useQuery({ queryKey: ['presets'], queryFn: api.listPresets, enabled: open });
+  const modelsQuery = useQuery({ queryKey: ['models'], queryFn: api.getModels, enabled: open });
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const switchMutation = useMutation({
+    mutationFn: async (providerId: string) => {
+      const provider = (providersQuery.data?.providers ?? []).find((p) => p.id === providerId);
+      if (!provider) throw new Error('找不到该服务商。');
+      const preset = (presetsQuery.data?.presets ?? []).find((p) => p.id === provider.id);
+      const defaults = providerDefaults(provider, preset, modelsQuery.data?.roles);
+      const model =
+        defaults.model.trim() ||
+        (provider.type === 'agent-bridge' ? 'desktop-agent' : provider.type === 'local-cli' ? 'default' : '');
+      if (!model) throw new Error(`「${provider.label}」还没有默认模型名，请先进入设置中心配置。`);
+      const structuredMode =
+        provider.type === 'local-cli' || provider.type === 'agent-bridge' || provider.id === 'deepseek'
+          ? 'prompt'
+          : 'native';
+      await api.updateModels({
+        applyToAllCore: {
+          providerId: provider.id,
+          model,
+          contextWindow: defaults.contextWindow,
+          maxOutputTokens: defaults.maxOutputTokens,
+          temperature: null,
+          structuredMode,
+          priceInputPerM: null,
+          priceOutputPerM: null,
+        },
+      });
+      await refreshModelQueries(queryClient);
+      return { label: provider.label, model };
+    },
+    onSuccess: ({ label }) => {
+      setOpen(false);
+      pushToast(`已切换为「${label}」（全部 6 个核心角色生效）`, 'ok');
+    },
+    onError: (err) => {
+      pushToast(err instanceof Error ? err.message : '切换服务商失败。', 'error');
+    },
+  });
+
+  const label = isError
+    ? '服务未响应'
+    : !status
+      ? '读取模型…'
+      : status.coreRolesConfigured
+        ? (status.writerProviderType === 'agent-bridge'
+            ? `桌面接力 · ${status.activeBridgeAgent || '待认领'}`
+            : status.writerProviderType === 'local-cli'
+              ? `${status.writerProviderLabel || '本机 CLI'}`
+              : `${status.writerProviderLabel ? status.writerProviderLabel + ' · ' : ''}${status.writerModel || '已配置'}`) +
+          ' · 6/6'
+        : '连接模型 · ' + status.configuredRoleCount + '/6';
+
+  const readyProviders = (providersQuery.data?.providers ?? []).filter((p) => p.hasKey || localEndpoint(p));
+
+  return (
+    <div ref={menuRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        className="ws-model nw-btn-ghost flex min-w-0 shrink-0 items-center gap-1 rounded-md px-2 py-1"
+        title="点击快速切换模型服务商（不离开当前页面）"
+        style={{ color: status?.coreRolesConfigured ? 'var(--accent)' : 'var(--warning)' }}
+      >
+        <Sparkles size={14} />
+        <span className="max-w-[260px] truncate">{label}</span>
+      </button>
+
+      {open && (
+        <div
+          role="menu"
+          className="absolute right-0 top-full z-50 mt-1.5 w-80 rounded-xl border p-2 shadow-xl"
+          style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}
+        >
+          <div className="px-2.5 py-1.5 text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+            快速切换写作引擎（切换后留在当前页面）
+          </div>
+          {readyProviders.length === 0 ? (
+            <div className="px-2.5 py-2 text-[12.5px]" style={{ color: 'var(--text-secondary)' }}>
+              还没有可直接切换的服务商。
+            </div>
+          ) : (
+            <div className="space-y-1">
+              {readyProviders.map((p) => {
+                const isCurrent = status?.writerProviderId === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    role="menuitem"
+                    disabled={switchMutation.isPending}
+                    onClick={() => {
+                      if (isCurrent) {
+                        setOpen(false);
+                        return;
+                      }
+                      switchMutation.mutate(p.id);
+                    }}
+                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[12.5px] transition-colors hover:opacity-90"
+                    style={{
+                      backgroundColor: isCurrent ? 'var(--accent-soft)' : 'transparent',
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate font-medium">{p.label}</div>
+                      <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        {providerBadge(p)}
+                        {p.type === 'agent-bridge' ? ' · 需外部 Agent 接单' : p.type === 'local-cli' ? ' · 点按钮全自动' : ' · API 自动调用'}
+                      </div>
+                    </div>
+                    {isCurrent && (
+                      <span className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium" style={{ backgroundColor: 'var(--success-soft)', color: 'var(--success)' }}>
+                        使用中
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <div className="mt-1.5 border-t pt-1.5" style={{ borderColor: 'var(--border)' }}>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                onOpenSettings();
+              }}
+              className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-[12px] hover:opacity-80"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <span>管理服务商、MCP 与角色分工…</span>
+              <Settings size={13} />
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function AppShell({ children }: AppShellProps) {
   const queryClient = useQueryClient();
   const route = useUiStore((s) => s.route);
+  const lastBookRoute = useUiStore((s) => s.lastBookRoute);
   const navigate = useUiStore((s) => s.navigate);
   const theme = useUiStore((s) => s.prefs.theme);
   const setTheme = useUiStore((s) => s.setTheme);
@@ -90,13 +269,18 @@ export function AppShell({ children }: AppShellProps) {
     refetchInterval: 15_000,
   });
 
+  const routeBookId = 'bookId' in route && route.bookId !== 'global' ? route.bookId : null;
+  const lastBookId = lastBookRoute && 'bookId' in lastBookRoute && lastBookRoute.bookId !== 'global' ? lastBookRoute.bookId : null;
+  const activeBookId = routeBookId ?? (route.page === 'settings' ? lastBookId : null);
+
   const booksQuery = useQuery({
     queryKey: ['books'],
     queryFn: api.listBooks,
-    enabled: 'bookId' in route,
+    enabled: Boolean(activeBookId),
   });
-  const currentBook =
-    'bookId' in route ? booksQuery.data?.books.find((b) => b.id === route.bookId) ?? null : null;
+  const currentBook = activeBookId
+    ? booksQuery.data?.books.find((b) => b.id === activeBookId) ?? null
+    : null;
   const showSetupLink =
     route.page === 'setup' ||
     !currentBook ||
@@ -168,8 +352,8 @@ export function AppShell({ children }: AppShellProps) {
     return () => window.removeEventListener('keydown', close);
   }, [overlay, setSidebarCollapsed]);
 
-  const bookId = 'bookId' in route && route.bookId !== 'global' ? route.bookId : null;
-  const seq = 'seq' in route ? route.seq ?? 1 : 1;
+  const bookId = activeBookId;
+  const seq = 'seq' in route ? route.seq ?? 1 : (lastBookRoute && 'seq' in lastBookRoute ? lastBookRoute.seq ?? 1 : 1);
   function navItem(id: typeof route.page, label: string, Icon: typeof BookOpen, go: () => void) {
     return (
       <button type="button" className="ws-link" aria-current={route.page === id ? 'page' : undefined} onClick={go}>
@@ -392,6 +576,16 @@ export function AppShell({ children }: AppShellProps) {
                       ? '角色分工与并发'
                       : '本地数据与阅读排版'}
                 </span>
+                {lastBookRoute && (
+                  <button
+                    type="button"
+                    onClick={() => navigate(lastBookRoute)}
+                    className="nw-btn-secondary ml-2 inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[12px]"
+                  >
+                    <ArrowLeft size={12} strokeWidth={1.8} />
+                    返回{currentBook ? `《${currentBook.title}》` : '刚才的页面'}
+                  </button>
+                )}
               </>
             )}
           </div>
@@ -414,21 +608,19 @@ export function AppShell({ children }: AppShellProps) {
               </>
             ) : (
               <>
-                <button type="button" onClick={() => navigate({page:'settings',tab:'providers'})}
-                  className="ws-model nw-btn-ghost flex min-w-0 shrink-0 items-center gap-1 rounded-md px-2 py-1"
-                  title="查看模型配置和连接测试"
-                  style={{color:statusQuery.data?.coreRolesConfigured?'var(--accent)':'var(--warning)'}}>
-                  <Sparkles size={14}/>
-                  <span className="max-w-[190px] truncate">{statusQuery.isError ? '服务未响应' :
-                    !statusQuery.data ? '读取模型…' : statusQuery.data.coreRolesConfigured ?
-                      (statusQuery.data.writerModel || '已配置')+' · 6/6' :
-                      '连接模型 · '+statusQuery.data.configuredRoleCount+'/6'}</span>
-                </button>
+                <QuickModelSwitcher
+                  status={statusQuery.data}
+                  isError={statusQuery.isError}
+                  onOpenSettings={() => navigate({ page: 'settings', tab: 'providers' })}
+                />
                 <DataNotice />
               </>
             )}
           </div>
         </header>
+
+        {/* 桌面 Agent 接力提醒条（仅在有待接力任务时出现，不打扰正常写作） */}
+        <AgentBridgeDrawer />
 
         {/* 中断任务提醒条（绝不静默自动续跑，避免意外花费） */}
         {interruptedJobs.length > 0 && (

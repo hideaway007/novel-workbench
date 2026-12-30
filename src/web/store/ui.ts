@@ -42,6 +42,7 @@ interface UiState {
   sidebarCollapsed: boolean;
   commandOpen: boolean;
   route: AppRoute;
+  lastBookRoute: AppRoute | null;
   toast: UiToast | null;
   setTheme: (theme: UiTheme) => void;
   setFont: (font: ReaderFont) => void;
@@ -186,6 +187,10 @@ function pushRouteToLocation(route: AppRoute): void {
   }
 }
 
+function isBookRoute(route: AppRoute): boolean {
+  return 'bookId' in route && route.bookId !== 'global';
+}
+
 const initialRoute = parseRouteFromLocation();
 
 export const useUiStore = create<UiState>((set, get) => ({
@@ -193,6 +198,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   sidebarCollapsed: initialRoute.page === 'writing',
   commandOpen: false,
   route: initialRoute,
+  lastBookRoute: isBookRoute(initialRoute) ? initialRoute : null,
   toast: null,
   setTheme: (theme) => {
     const next = { ...get().prefs, theme };
@@ -248,6 +254,7 @@ export const useUiStore = create<UiState>((set, get) => ({
     pushRouteToLocation(route);
     set((s) => ({
       route,
+      lastBookRoute: isBookRoute(route) ? route : s.lastBookRoute,
       sidebarCollapsed:
         route.page === 'writing'
           ? true

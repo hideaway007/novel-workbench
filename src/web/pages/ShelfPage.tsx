@@ -22,6 +22,7 @@ import { useState } from 'react';
 import { TRACK_SPARKS } from '../../shared/starter-sparks';
 import { api, apiFetch, formatBytes } from '../api/client';
 import { QuickModelBar } from '../components/QuickModelBar';
+import { localEndpoint } from '../components/modelActivation';
 import { useUiStore } from '../store/ui';
 
 export function ShelfPage() {
@@ -33,7 +34,6 @@ export function ShelfPage() {
   const [creating, setCreating] = useState(false);
   const [selectedTrackId, setSelectedTrackId] = useState(TRACK_SPARKS[0]!.id);
   const [selectedHooks, setSelectedHooks] = useState<string[]>([TRACK_SPARKS[0]!.hooks[0]!]);
-  const [hooksEdited, setHooksEdited] = useState(false);
   const [showOptionalInput, setShowOptionalInput] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [extraIdea, setExtraIdea] = useState('');
@@ -53,7 +53,6 @@ export function ShelfPage() {
   const activeTrack = TRACK_SPARKS.find((t) => t.id === selectedTrackId) ?? TRACK_SPARKS[0]!;
 
   const toggleHook = (hook: string) => {
-    setHooksEdited(true);
     setSelectedHooks((prev) =>
       prev.includes(hook)
         ? prev.filter((h) => h !== hook)
@@ -63,14 +62,13 @@ export function ShelfPage() {
 
   const selectTrack = (trackId: (typeof TRACK_SPARKS)[number]['id']) => {
     setSelectedTrackId(trackId);
-    setHooksEdited(false);
     const t = TRACK_SPARKS.find((x) => x.id === trackId);
     if (t && t.hooks[0]) setSelectedHooks([t.hooks[0]]);
   };
 
   const createBookMutation = useMutation({
     mutationFn: () => {
-      const hookText = extraIdea.trim() && !hooksEdited ? '' : selectedHooks.join(' + ');
+      const hookText = selectedHooks.join(' + ');
       const draftTitle = newTitle.trim() || `${activeTrack.label.slice(0, 2)}新作`;
       const synopsis = [hookText, extraIdea.trim()].filter(Boolean).join('。');
       return apiFetch<{ bookId: string; title: string }>('/api/books', {
@@ -114,7 +112,7 @@ export function ShelfPage() {
   const standalone = Boolean(window.__STANDALONE_HTML__);
   const configured = !standalone && Boolean(status?.coreRolesConfigured);
   const hasReadySavedProvider = (providersQuery.data?.providers ?? []).some(
-    (p) => p.hasKey || p.id === 'ollama',
+    (p) => p.hasKey || localEndpoint(p),
   );
   function startBook() {
     createBookMutation.reset();
@@ -225,23 +223,30 @@ export function ShelfPage() {
 
           {/* 2. 选爽点钩子 */}
           <div className="space-y-2.5">
-            <div className="text-[12.5px] font-medium" style={{ color: 'var(--text-muted)' }}>
-              选择故事钩子 · 可多选，填写想法后仅保留你主动勾选的内容
+            <div className="flex items-center justify-between text-[12.5px] font-medium" style={{ color: 'var(--text-muted)' }}>
+              <span>选择故事钩子 · 可多选或全部取消</span>
+              {selectedHooks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedHooks([]);
+                  }}
+                  className="text-[12px] underline-offset-2 hover:underline"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  清空已选（{selectedHooks.length}）
+                </button>
+              )}
             </div>
             <div className="flex flex-wrap gap-2">
               {activeTrack.hooks.map((hook) => {
-                const picked = (!extraIdea.trim() || hooksEdited) && selectedHooks.includes(hook);
+                const picked = selectedHooks.includes(hook);
                 return (
                   <button
                     key={hook}
                     aria-pressed={picked}
                     type="button"
-                    onClick={() => {
-                      if (!hooksEdited && extraIdea.trim()) {
-                        setSelectedHooks([hook]);
-                        setHooksEdited(true);
-                      } else toggleHook(hook);
-                    }}
+                    onClick={() => toggleHook(hook)}
                     className="nw-pill inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[13px]"
                     style={{
                       borderColor: picked ? 'var(--accent)' : 'var(--border-strong)',

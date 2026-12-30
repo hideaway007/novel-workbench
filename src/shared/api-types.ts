@@ -84,6 +84,10 @@ export const SystemStatus = z.object({
   coreRolesConfigured: z.boolean(),
   configuredRoleCount: z.number().int(),
   writerModel: z.string().nullable().optional(),
+  writerProviderId: z.string().nullable().optional(),
+  writerProviderLabel: z.string().nullable().optional(),
+  writerProviderType: ProviderType.nullable().optional(),
+  activeBridgeAgent: z.string().nullable().optional(),
   interruptedJobCount: z.number().int(),
   runningJobCount: z.number().int(),
 });

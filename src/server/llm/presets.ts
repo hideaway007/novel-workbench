@@ -1,9 +1,42 @@
 import type { ProviderPreset } from '../../shared/api-types.js';
 
 /**
- * 11 个国内外常用模型服务商预设（仅作为设置页快捷填入模板，不写死业务代码模型名）。
+ * 常用模型服务商与免 API 桌面接入预设（仅作为设置页快捷填入模板，不写死业务代码模型名）。
  */
 export const PROVIDER_PRESETS: ProviderPreset[] = [
+  {
+    id: 'codex-cli',
+    label: 'Codex 本机登录（免 API）',
+    type: 'local-cli',
+    baseURL: 'codex',
+    recommendedModel: 'default',
+    contextWindow: 200000,
+    maxOutputTokens: 16384,
+    requiresKey: false,
+    note: '直接调用本机已登录的 Codex CLI（与 Codex 桌面端共享登录态，只读无写入模式），无需 API 密钥。模型名填 default 沿用默认模型，也可填写具体模型名。',
+  },
+  {
+    id: 'claude-cli',
+    label: 'Claude Code 本机登录（免 API）',
+    type: 'local-cli',
+    baseURL: 'claude',
+    recommendedModel: 'default',
+    contextWindow: 200000,
+    maxOutputTokens: 16384,
+    requiresKey: false,
+    note: '直接调用本机已登录的 Claude Code CLI（禁用工具的纯文本生成模式），无需 API 密钥。模型名填 default 或 sonnet / opus。',
+  },
+  {
+    id: 'agent-bridge',
+    label: '桌面 Agent 接力（T3 Code / Antigravity / Codex 桌面端，免 API）',
+    type: 'agent-bridge',
+    baseURL: null,
+    recommendedModel: 'desktop-agent',
+    contextWindow: 200000,
+    maxOutputTokens: 16384,
+    requiresKey: false,
+    note: '不调外部收费 API：工作台发起生成后挂入本机接力队列，由 T3 Code / Antigravity / Codex 桌面端通过 MCP 自动领取写回，也可一键复制提示词手动粘贴回传。',
+  },
   {
     id: 'deepseek',
     label: 'DeepSeek',

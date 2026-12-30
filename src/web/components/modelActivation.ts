@@ -8,12 +8,21 @@ export const textRoles = ['planner', 'writer', 'extractor', 'checker', 'reader',
 type Endpoint = Pick<SavedProvider, 'baseURL' | 'type'>;
 
 export function localEndpoint(provider: Endpoint) {
+  if (provider.type === 'local-cli' || provider.type === 'agent-bridge') return true;
   try {
     const { hostname } = new URL(provider.baseURL ?? '');
     return ['127.0.0.1', 'localhost', '[::1]'].includes(hostname);
   } catch {
     return false;
   }
+}
+
+export function providerBadge(provider: Endpoint & { hasKey?: boolean }) {
+  if (provider.type === 'local-cli') return '本机 CLI 登录';
+  if (provider.type === 'agent-bridge') return '桌面 Agent 接力';
+  if (provider.hasKey) return '密钥已存本机';
+  if (localEndpoint(provider)) return '本机接口';
+  return '未填密钥';
 }
 
 export function sameEndpoint(a: Endpoint, b: Endpoint) {
@@ -34,6 +43,14 @@ export function providerDefaults(provider: Endpoint & { id: string }, preset?: P
 export function validateProvider(provider: ProviderUpsertBody, stored?: SavedProvider) {
   if (window.__STANDALONE_HTML__) throw new Error('离线体验版不连接模型，请打开桌面版或本机网页版。');
   if (!provider.label.trim()) throw new Error('请填写服务商名称。');
+  if (provider.type === 'agent-bridge') return;
+  if (provider.type === 'local-cli') {
+    const cmd = (provider.baseURL ?? '').trim();
+    if (cmd && /[\s;&|`$<>]/.test(cmd)) {
+      throw new Error('本机 CLI 命令只填写可执行名或完整路径（例如 codex、claude），不能包含空格或特殊符号。');
+    }
+    return;
+  }
   if (provider.type === 'openai-compatible' && !provider.baseURL) throw new Error('请填写兼容接口的完整地址。');
   if (provider.baseURL) {
     let url: URL;

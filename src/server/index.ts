@@ -75,7 +75,7 @@ export async function startWorkbenchServer(opts: StartServerOptions = {}): Promi
     dataDir,
     dbPath,
     runtime,
-    version: '0.1.0',
+    version: '0.2.0',
     secrets,
     gateway,
     jobs,

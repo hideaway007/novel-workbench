@@ -28,7 +28,7 @@ import { useUiStore } from '../store/ui';
 
 interface SetupOverview {
   revision?: string;
-  currentJob?: { id: string; status: string; error: string | null } | null;
+  currentJob?: { id: string; status: string; error: string | null; startedAt?: string | null; createdAt?: string | null } | null;
   book: {
     id: string;
     title: string;
@@ -82,7 +82,9 @@ function OpeningSteps({ bookId }: { bookId: string }) {
   const [errMsg, setErrMsg] = useState<string | null>(null);
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [activeJobLabel, setActiveJobLabel] = useState<string>('');
-  const [busySeconds, setBusySeconds] = useState(0);
+  const [activeJobStartedAt, setActiveJobStartedAt] = useState<number | null>(null);
+  const [reattachedJob, setReattachedJob] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [showTweak, setShowTweak] = useState(false);
   const [tweakNote, setTweakNote] = useState('');
   const [remixTags, setRemixTags] = useState<Record<string, string>>({});
@@ -98,6 +100,8 @@ function OpeningSteps({ bookId }: { bookId: string }) {
   const setupQuery = useQuery({
     queryKey: ['book-setup', bookId],
     queryFn: () => apiFetch<SetupOverview>(`/api/books/${encodeURIComponent(bookId)}/setup`),
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 
   const data = setupQuery.data;
@@ -110,18 +114,17 @@ function OpeningSteps({ bookId }: { bookId: string }) {
     setUncheckedEntityKeys(new Set());
   }, [step, data?.latestDrafts.world?.jobId]);
 
-  // 实时计时，让 AI 构思时一眼看出正在推进而非卡死
+  // 按后端任务真实的 startedAt 实时计时：首帧即按真实起点计算，切到设置再返回永不闪现 0 秒
   useEffect(() => {
-    if (!activeJobId) {
-      setBusySeconds(0);
-      return;
-    }
-    const start = Date.now();
-    const timer = window.setInterval(() => {
-      setBusySeconds(Math.floor((Date.now() - start) / 1000));
-    }, 1000);
+    if (!activeJobId) return;
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, [activeJobId]);
+  }, [activeJobId, activeJobStartedAt]);
+  const busySeconds =
+    activeJobId && activeJobStartedAt
+      ? Math.max(0, Math.floor((Math.max(nowMs, Date.now()) - activeJobStartedAt) / 1000))
+      : 0;
 
   // 轮询正在执行的生成任务
   useQuery({
@@ -130,12 +133,18 @@ function OpeningSteps({ bookId }: { bookId: string }) {
     refetchInterval: 450,
     queryFn: async () => {
       const res = await apiFetch<{
-        job: { status: string; progress?: { label?: string }; errorMessage: string | null };
+        job: { status: string; startedAt?: string | null; createdAt?: string | null; progress?: { label?: string }; errorMessage: string | null };
       }>(`/api/jobs/${activeJobId}`);
       if (res.job.progress?.label) setActiveJobLabel(res.job.progress.label);
+      const parsedStart = Date.parse(res.job.startedAt || res.job.createdAt || '');
+      if (Number.isFinite(parsedStart)) {
+        setActiveJobStartedAt((prev) => (prev === parsedStart ? prev : parsedStart));
+      }
       if (['succeeded', 'failed', 'cancelled', 'interrupted'].includes(res.job.status)) {
         await queryClient.invalidateQueries({ queryKey: ['book-setup', bookId] });
         setActiveJobId(null);
+        setActiveJobStartedAt(null);
+        setReattachedJob(false);
         if (res.job.status !== 'succeeded') {
           setErrMsg(res.job.errorMessage || '本次生成没有完成。请检查连接和用量后再试。');
         } else if (res.job.status === 'succeeded') {
@@ -164,6 +173,8 @@ function OpeningSteps({ bookId }: { bookId: string }) {
     onSuccess: (res, vars) => {
       setErrMsg(null);
       setActiveJobId(res.jobId);
+      setActiveJobStartedAt(Date.now());
+      setReattachedJob(false);
       setActiveJobLabel(
         vars.target === 'concepts'
           ? '正在为你憋 3 个反套路开书脑洞…'
@@ -173,17 +184,36 @@ function OpeningSteps({ bookId }: { bookId: string }) {
               ? '正在用 3 种不同文风为你实写同一场开篇…'
               : '正在搭建主线伏笔与黄金三章…',
       );
+      void queryClient.invalidateQueries({ queryKey: ['book-setup', bookId] });
     },
     onError: (err) => {
       setErrMsg(err instanceof Error ? err.message : '暂时无法调用 AI 生成。');
     },
   });
 
+  const cancelSetupJobMutation = useMutation({
+    mutationFn: (jobId: string) => api.cancelJob(jobId),
+    onSuccess: () => {
+      setActiveJobId(null);
+      setActiveJobStartedAt(null);
+      setReattachedJob(false);
+      pushToast('已取消当前开书生成任务。', 'info');
+      void queryClient.invalidateQueries({ queryKey: ['book-setup', bookId] });
+      void queryClient.invalidateQueries({ queryKey: ['agent-bridge-tasks'] });
+    },
+    onError: (err) => pushToast(err instanceof Error ? err.message : '取消失败。', 'error'),
+  });
+
   // 只自动生成当前待确认的一步。重开页面先接续任务，失败或中断后等待作者决定是否重试。
   useEffect(() => {
     if (!data || data.locked || step !== data.book.setupStep || activeJobId || generateMutation.isPending) return;
     if (data.currentJob) {
-      if (['queued', 'running'].includes(data.currentJob.status)) setActiveJobId(data.currentJob.id);
+      if (['queued', 'running'].includes(data.currentJob.status)) {
+        const parsedStart = Date.parse(data.currentJob.startedAt || data.currentJob.createdAt || '');
+        setActiveJobStartedAt(Number.isFinite(parsedStart) ? parsedStart : Date.now());
+        setReattachedJob(true);
+        setActiveJobId(data.currentJob.id);
+      }
       return;
     }
     if (!configured || setupQuery.isFetching) return;
@@ -502,21 +532,52 @@ function OpeningSteps({ bookId }: { bookId: string }) {
       {canShow && !hasRealResult && <p className="mb-5 text-[13px]" style={{ color: 'var(--warning)' }}>内置示例 · 未向 AI 发送请求，采纳后会作为设定保存。</p>}
       {canShow && hasRealResult && <p className="mb-5 text-[13px]" style={{ color: 'var(--text-secondary)' }}>本书 AI 候选 · 选定后进入下一步</p>}
 
-      {/* 正在实时生成时的生动进度条 */}
+      {/* 正在实时生成时的进度条（明确区分接力等待 vs 自动执行，并支持随时取消） */}
       {generating && (
         <div
           className="nw-fade-in mb-6 overflow-hidden rounded-xl border"
-          style={{ borderColor: 'var(--accent)', backgroundColor: 'var(--accent-soft)', color: 'var(--text-primary)' }}
+          style={{
+            borderColor: statusQuery.data?.writerProviderType === 'agent-bridge' ? 'var(--warning)' : 'var(--accent)',
+            backgroundColor: statusQuery.data?.writerProviderType === 'agent-bridge' ? 'var(--warning-soft)' : 'var(--accent-soft)',
+            color: 'var(--text-primary)',
+          }}
         >
-          <div className="nw-shimmer-track h-1 w-full" />
-          <div className="flex items-center justify-between gap-3 px-5 py-3.5 text-[13.5px]">
+          {statusQuery.data?.writerProviderType !== 'agent-bridge' && <div className="nw-shimmer-track h-1 w-full" />}
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-[13.5px]">
             <div className="flex items-center gap-2.5">
-              <Loader2 size={16} className="animate-spin shrink-0" style={{ color: 'var(--accent)' }} />
-              <span className="font-medium">{activeJobLabel || 'AI 正在为你量身定制方案…'}</span>
+              <Loader2
+                size={16}
+                className="animate-spin shrink-0"
+                style={{ color: statusQuery.data?.writerProviderType === 'agent-bridge' ? 'var(--warning)' : 'var(--accent)' }}
+              />
+              <div>
+                <div className="font-medium">{activeJobLabel || 'AI 正在为你量身定制方案…'}</div>
+                <div className="mt-0.5 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
+                  {reattachedJob ? '已继续接续上次任务（未重复派单）' : '任务执行中'}
+                  {statusQuery.data?.writerProviderType === 'agent-bridge'
+                    ? ` · 当前为「桌面 Agent 接力」，不会自动调模型（请喊 T3 Code / Codex 接单，或点右上角切到 Codex 本机全自动）`
+                    : statusQuery.data?.writerProviderLabel
+                      ? ` · 当前通道：${statusQuery.data.writerProviderLabel}`
+                      : ''}
+                </div>
+              </div>
             </div>
-            <span className="text-[12px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
-              已进行 {busySeconds} 秒
-            </span>
+            <div className="flex items-center gap-3">
+              <span className="text-[12px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                已进行 {busySeconds} 秒
+              </span>
+              {activeJobId && (
+                <button
+                  type="button"
+                  disabled={cancelSetupJobMutation.isPending}
+                  onClick={() => cancelSetupJobMutation.mutate(activeJobId)}
+                  className="rounded border px-2.5 py-1 text-[12px]"
+                  style={{ borderColor: 'var(--border-strong)', backgroundColor: 'var(--bg-elevated)', color: 'var(--danger)' }}
+                >
+                  取消任务
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}

@@ -476,7 +476,11 @@ export const ModelConfig = z.object({
   priceInputPerM: z.number().nullable(), priceOutputPerM: z.number().nullable(),
 });
 export const ProviderConfig = z.object({
-  id: text, label: text, type: z.enum(['openai', 'anthropic', 'google', 'openai-compatible']), baseURL: z.string().nullable(), hasKey: z.boolean(),
+  id: text,
+  label: text,
+  type: z.enum(['openai', 'anthropic', 'google', 'openai-compatible', 'local-cli', 'agent-bridge']),
+  baseURL: z.string().nullable(),
+  hasKey: z.boolean(),
 });
 
 export const ErrorCode = z.enum(['VALIDATION', 'NOT_FOUND', 'INVALID_STATE', 'VERSION_CONFLICT', 'JOB_RUNNING', 'PREVIOUS_CHAPTER_OPEN', 'PUBLISHED_LOCKED', 'UNRESOLVED_BLOCKERS', 'UNDECIDED_FACTS', 'MODEL_NOT_CONFIGURED', 'MODEL_AUTH', 'MODEL_RATE_LIMIT', 'MODEL_TIMEOUT', 'MODEL_REFUSED', 'MODEL_BAD_OUTPUT', 'MODEL_TRUNCATED', 'BUDGET_EXCEEDED', 'INTERNAL']);

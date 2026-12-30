@@ -17,7 +17,9 @@ function models(db:SqliteDb,secrets:AppDependencies['secrets']):ModelOption[]{
     const p=providers.find(x=>x.id===c.providerId);
     if(!p||(needsCredential(p)&&!secrets.hasKey(p.id)))return [];
     let host=p.type as string;
-    if(p.baseURL)try{host=new URL(p.baseURL).host;}catch{host='自定义地址';}
+    if(p.type==='local-cli')host='本机 CLI ('+(p.baseURL||'codex')+')';
+    else if(p.type==='agent-bridge')host='本机桌面 Agent 接力';
+    else if(p.baseURL)try{host=new URL(p.baseURL).host;}catch{host='自定义地址';}
     return [{role,host,model:c.model,provider:p.label,context:c.contextWindow,max:c.maxOutputTokens,
       identity:createHash('sha256').update(JSON.stringify([c,p.type,p.baseURL])).digest('hex'),input:c.priceInputPerM,output:c.priceOutputPerM}];
   });

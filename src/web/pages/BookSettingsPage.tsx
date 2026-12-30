@@ -130,6 +130,25 @@ export function BookSettingsPage({ bookId }: { bookId: string }) {
     onError: (err) => pushToast(err instanceof Error ? err.message : '删除失败。', 'error'),
   });
 
+  const savedSettings = infoQuery.data?.book.settings;
+  const settingsDirty = Boolean(
+    savedSettings &&
+      (targetChars !== savedSettings.targetChars ||
+        forbiddenText !== (savedSettings.forbiddenPhrases ?? []).join('\n') ||
+        budgetLimit !== (savedSettings.budgetLimit === null ? '' : String(savedSettings.budgetLimit))),
+  );
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's' && settingsDirty && !saveMutation.isPending) {
+        e.preventDefault();
+        saveMutation.mutate();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [settingsDirty, saveMutation.isPending]);
+
   return (
     <div className="mx-auto max-w-[760px] px-8 py-9 space-y-10">
       <div className="border-b pb-4" style={{ borderColor: 'var(--border)' }}>
@@ -169,15 +188,20 @@ export function BookSettingsPage({ bookId }: { bookId: string }) {
           <span style={{ color: 'var(--text-secondary)' }}>本书禁用词（每行一个，写完自动检查）</span>
           <textarea value={forbiddenText} onChange={(e) => setForbiddenText(e.target.value)} rows={3} placeholder="比如：五味杂陈" className="w-full rounded-md border px-3 py-2 text-[14px]" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }} />
         </label>
-        <div className="flex justify-end">
+        <div className="flex items-center justify-end gap-3">
+          {settingsDirty && (
+            <span className="text-[12.5px] font-medium" style={{ color: 'var(--warning)' }}>
+              有未保存改动（⌘S 可直接保存）
+            </span>
+          )}
           <button
             type="button"
-            disabled={saveMutation.isPending}
+            disabled={saveMutation.isPending || !settingsDirty}
             onClick={() => saveMutation.mutate()}
-            className="nw-btn-secondary inline-flex items-center gap-1.5 rounded-md px-4 py-1.5 text-[13px] font-medium disabled:opacity-50"
+            className="nw-btn-primary inline-flex items-center gap-1.5 rounded-md px-4 py-1.5 text-[13px] font-medium disabled:opacity-50"
           >
             {saveMutation.isPending && <Loader2 size={13} className="animate-spin" />}
-            保存写作要求
+            {settingsDirty ? '保存写作要求' : '已保存'}
           </button>
         </div>
       </section>

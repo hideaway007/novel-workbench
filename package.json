@@ -1,6 +1,6 @@
 {
   "name": "novel-workbench",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "AI 长篇网文工作台（本地桌面版与浏览器版同核）",
   "license": "MIT",
@@ -26,6 +26,7 @@
     "build:desktop": "node -e \"require('node:fs').rmSync('dist/desktop',{recursive:true,force:true})\" && tsc -p tsconfig.desktop.json",
     "start": "node dist/server/server/index.js",
     "start:community": "node dist/server/server/creator-service.js",
+    "mcp": "node dist/server/server/mcp.js",
     "desktop:dev": "npm run build:desktop && node scripts/desktop-dev.mjs",
     "desktop:pack": "node -e \"require('electron')\" && npm run build && electron-builder --dir -c.electronDist=node_modules/electron/dist -c.npmRebuild=false --publish never && codesign --force --deep --sign - \"release/mac-arm64/叙事工坊.app\" && codesign --verify --deep --strict \"release/mac-arm64/叙事工坊.app\"",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.server.json && tsc --noEmit -p tsconfig.desktop.json",
@@ -105,6 +106,7 @@
     },
     "asarUnpack": [
       "**/node_modules/better-sqlite3/**",
+      "dist/server/server/mcp.js",
       "prompts/**",
       "fixtures/**",
       "vendor/**"

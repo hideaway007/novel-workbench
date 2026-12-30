@@ -84,18 +84,25 @@ function LiveQuickModelBar({ onConnected }: { onConnected?: () => void }) {
         <input aria-label="写作模型名" value={modelName ?? defaults?.model ?? ''} placeholder="输入该服务商的模型名" style={inputStyle}
           onChange={e => { setModelName(e.target.value); setError(''); }}
           className="min-w-[145px] flex-1 rounded-md border px-3 py-1.5 text-[12.5px]" />
-        <input aria-label="API 密钥" type="password" autoComplete="off" value={apiKey} style={inputStyle}
-          onChange={e => { setApiKey(e.target.value); setError(''); }}
-          onKeyDown={e => { if (e.key === 'Enter' && canSubmit) { e.preventDefault(); connect.mutate(); } }}
-          placeholder={stored?.hasKey ? '已保存，留空沿用原密钥' : offline ? '本机服务可留空' : '填写 API 密钥'}
-          className="min-w-[150px] flex-1 rounded-md border px-3 py-1.5 text-[12.5px]" />
+        {chosen.type !== 'local-cli' && chosen.type !== 'agent-bridge' && (
+          <input aria-label="API 密钥" type="password" autoComplete="off" value={apiKey} style={inputStyle}
+            onChange={e => { setApiKey(e.target.value); setError(''); }}
+            onKeyDown={e => { if (e.key === 'Enter' && canSubmit) { e.preventDefault(); connect.mutate(); } }}
+            placeholder={stored?.hasKey ? '已保存，留空沿用原密钥' : offline ? '本机服务可留空' : '填写 API 密钥'}
+            className="min-w-[150px] flex-1 rounded-md border px-3 py-1.5 text-[12.5px]" />
+        )}
         <button type="button" disabled={!canSubmit} onClick={() => connect.mutate()}
           className="nw-btn-primary inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-[12.5px] font-medium disabled:opacity-40">
           {connect.isPending ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
           {connect.isPending ? '正在验证连接…' : '验证并启用'}
         </button>
         <span className="w-full break-all text-[12px]" style={{ color: 'var(--text-secondary)' }}>
-          {chosen.baseURL || chosen.label + ' 官方接口'} · 先用简短样例测试文本和 JSON，可能计入用量。只补齐空缺角色，保留已有分工。
+          {chosen.type === 'agent-bridge'
+            ? '桌面 Agent 接力（免 API 密钥）· 启用后工作台请求挂入本机接力队列，由 T3 Code / Antigravity / Codex 桌面端通过 MCP 或手动复制粘贴回传。'
+            : chosen.type === 'local-cli'
+              ? `本机 CLI 登录（${chosen.baseURL || 'codex'}，免 API 密钥）· 将直接调用本机官方 CLI 的只读纯生成模式测试连通性。`
+              : `${chosen.baseURL || chosen.label + ' 官方接口'} · 先用简短样例测试文本和 JSON，可能计入用量。`}
+          只补齐空缺角色，保留已有分工。
           {onConnected && '接通后继续当前创作，相关材料会发送给所选服务商。'}
         </span>
       </>}

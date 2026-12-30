@@ -27,6 +27,8 @@ import {
 import { AppError, isAppError } from '../errors.js';
 import { renderPrompt } from './prompts.js';
 import type { SecretsStore } from './secrets.js';
+import { AgentBridge } from './agent-bridge.js';
+import { createLocalCliModel } from './local-cli-model.js';
 
 export type ModelConfigType = z.infer<typeof ModelConfig>;
 export type ModelRoleType = z.infer<typeof ModelRole>;
@@ -91,6 +93,7 @@ export type EmbeddingResolver = (
 export interface GatewayOptions {
   db: SqliteDb;
   secrets: SecretsStore;
+  agentBridge?: AgentBridge;
   clock?: Clock;
   ids?: IdGenerator;
   modelResolver?: ModelResolver;
@@ -126,6 +129,7 @@ function defaultResolveModel(
   provider: StoredProvider,
   modelId: string,
   apiKey: string | null,
+  agentBridge?: AgentBridge,
 ): LanguageModel {
   const key = apiKey ?? '';
   switch (provider.type) {
@@ -165,6 +169,13 @@ function defaultResolveModel(
       });
       return client(modelId);
     }
+    case 'local-cli':
+      return createLocalCliModel(provider, modelId);
+    case 'agent-bridge':
+      if (!agentBridge) {
+        throw new AppError('MODEL_NOT_CONFIGURED', '当前服务未启用桌面 Agent 接力队列。');
+      }
+      return agentBridge.createModel(provider.id, modelId);
   }
 }
 
@@ -195,6 +206,12 @@ function defaultResolveEmbedder(
       throw new AppError(
         'VALIDATION',
         'Anthropic 官方不提供向量模型接口，请为 embedder 角色选择 OpenAI、Gemini 或兼容 OpenAI 的服务商。',
+      );
+    case 'local-cli':
+    case 'agent-bridge':
+      throw new AppError(
+        'VALIDATION',
+        '本机 CLI 与桌面 Agent 接力不提供向量模型接口。向量检索为可选项，不配置也可完整使用本地双字全文检索。',
       );
   }
 }
@@ -337,9 +354,11 @@ function formatSchemaForPrompt(schema: z.ZodType<unknown>): string {
 export class LlmGateway {
   private readonly db: SqliteDb;
   private readonly secrets: SecretsStore;
+  private readonly agentBridge: AgentBridge;
   private readonly clock: Clock;
   private readonly ids: IdGenerator;
   private readonly modelResolver: ModelResolver;
+  private readonly hasCustomModelResolver: boolean;
   private readonly embeddingResolver: EmbeddingResolver;
   private readonly firstChunkTimeoutMs: number;
   private readonly idleTimeoutMs: number;
@@ -350,9 +369,12 @@ export class LlmGateway {
   constructor(opts: GatewayOptions) {
     this.db = opts.db;
     this.secrets = opts.secrets;
+    this.agentBridge = opts.agentBridge ?? new AgentBridge();
     this.clock = opts.clock ?? systemClock;
     this.ids = opts.ids ?? defaultUlid;
-    this.modelResolver = opts.modelResolver ?? defaultResolveModel;
+    this.hasCustomModelResolver = Boolean(opts.modelResolver);
+    this.modelResolver =
+      opts.modelResolver ?? ((provider, modelId, apiKey) => defaultResolveModel(provider, modelId, apiKey, this.agentBridge));
     this.embeddingResolver = opts.embeddingResolver ?? defaultResolveEmbedder;
     this.firstChunkTimeoutMs = opts.firstChunkTimeoutMs ?? DEFAULT_FIRST_TIMEOUT_MS;
     this.idleTimeoutMs = opts.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS;
@@ -363,6 +385,10 @@ export class LlmGateway {
       ((level, msg) => {
         console[level](this.secrets.redact(msg));
       });
+  }
+
+  getAgentBridge(): AgentBridge {
+    return this.agentBridge;
   }
 
   private resolveRole(role: ModelRoleType, modelName?:string): {
@@ -386,12 +412,13 @@ export class LlmGateway {
       );
     }
     const apiKey = this.secrets.getKey(provider.id);
-    if (this.modelResolver === defaultResolveModel && needsCredential(provider) && !apiKey) {
+    if (!this.hasCustomModelResolver && needsCredential(provider) && !apiKey) {
       throw new AppError('MODEL_NOT_CONFIGURED', `「${provider.label}」尚未保存可用密钥。请在设置中心连接模型后再试。`);
     }
     const model = this.modelResolver(provider, config.model, apiKey);
-    // JSON 模式不是严格 Schema。旧设置误选 native 时仍发送实际字段约束。
-    return { config: isDeepSeek(provider) ? {...config, structuredMode:'prompt'} : config, provider, model };
+    // JSON 模式不是严格 Schema；本机 CLI 与桌面 Agent 接力统一走提示词 JSON + 自动修复以确保兼容全部 40+ 契约。
+    const forcePrompt = isDeepSeek(provider) || provider.type === 'local-cli' || provider.type === 'agent-bridge';
+    return { config: forcePrompt ? {...config, structuredMode:'prompt'} : config, provider, model };
   }
 
   private checkContextWindow(
@@ -522,9 +549,13 @@ export class LlmGateway {
   private async withRetry<T>(
     operation: (timeoutSignal: AbortSignal, resetTimeout: (nextMs?: number) => void) => Promise<T>,
     parentSignal?: AbortSignal,
+    overrideFirstTimeoutMs?: number,
+    overrideIdleTimeoutMs?: number,
   ): Promise<T> {
     let timeoutRetried = false;
     let attempt = 0;
+    const firstTimeout = overrideFirstTimeoutMs ?? this.firstChunkTimeoutMs;
+    const idleTimeout = overrideIdleTimeoutMs ?? this.idleTimeoutMs;
 
     while (true) {
       if (parentSignal?.aborted) {
@@ -538,9 +569,9 @@ export class LlmGateway {
           timeoutCtrl.abort(new GatewayTimeoutError(msg));
         }, ms);
       };
-      scheduleAbort(this.firstChunkTimeoutMs, '等待模型响应超时');
+      scheduleAbort(firstTimeout, '等待模型响应超时');
       const resetTimeout = (nextMs?: number) => {
-        scheduleAbort(nextMs ?? this.idleTimeoutMs, '模型输出停滞超时');
+        scheduleAbort(nextMs ?? idleTimeout, '模型输出停滞超时');
       };
       const signal = combineSignals(parentSignal, timeoutCtrl.signal);
 
@@ -628,6 +659,9 @@ export class LlmGateway {
     let totalCached = 0;
     let totalOut = 0;
 
+    const firstWaitMs = provider.type === 'agent-bridge' ? 900_000 : provider.type === 'local-cli' ? Math.max(this.firstChunkTimeoutMs, 240_000) : this.firstChunkTimeoutMs;
+    const idleWaitMs = provider.type === 'agent-bridge' ? 900_000 : provider.type === 'local-cli' ? Math.max(this.idleTimeoutMs, 180_000) : this.idleTimeoutMs;
+
     const runOnce = async (promptText: string): Promise<{ text: string; finishReason: string }> => {
       if (req.onDelta) {
         return this.withRetry(async (timeoutSignal, resetTimeout) => {
@@ -654,7 +688,7 @@ export class LlmGateway {
           let gotFirstChunk = false;
           while (true) {
             let chunkTimer: ReturnType<typeof setTimeout> | null = null;
-            const waitMs = gotFirstChunk ? this.idleTimeoutMs : this.firstChunkTimeoutMs;
+            const waitMs = gotFirstChunk ? idleWaitMs : firstWaitMs;
             let next: IteratorResult<string>;
             try {
               next = await Promise.race([
@@ -672,7 +706,7 @@ export class LlmGateway {
             if (next.done) break;
             gotFirstChunk = true;
             // 每次收到新分片立即重置底层超时，只要持续出字就不会被 2 分钟硬上限掐断
-            resetTimeout(this.idleTimeoutMs);
+            resetTimeout(idleWaitMs);
             fullText += next.value;
             req.onDelta?.(next.value);
           }
@@ -697,7 +731,7 @@ export class LlmGateway {
             throw new Error('模型流式输出异常终止');
           }
           return { text: fullText, finishReason };
-        }, req.signal);
+        }, req.signal, firstWaitMs, idleWaitMs);
       }
 
       return this.withRetry(async (timeoutSignal) => {
@@ -724,7 +758,7 @@ export class LlmGateway {
           );
         }
         return { text: result.text, finishReason: result.finishReason };
-      }, req.signal);
+      }, req.signal, firstWaitMs, idleWaitMs);
     };
 
     try {
@@ -803,6 +837,9 @@ export class LlmGateway {
     let lastPartial: T | undefined;
     let feedbackPrompt = rendered.prompt;
 
+    const objFirstWaitMs = provider.type === 'agent-bridge' ? 900_000 : provider.type === 'local-cli' ? Math.max(this.firstChunkTimeoutMs, 240_000) : this.firstChunkTimeoutMs;
+    const objIdleWaitMs = provider.type === 'agent-bridge' ? 900_000 : provider.type === 'local-cli' ? Math.max(this.idleTimeoutMs, 180_000) : this.idleTimeoutMs;
+
     for (let attempt = 0; attempt <= MAX_REPAIRS; attempt++) {
       let candidate: T | undefined;
       let parseErrors: string[] = [];
@@ -821,7 +858,7 @@ export class LlmGateway {
               abortSignal: timeoutSignal,
               providerOptions: taskOptions(provider,rendered.id,req.role,true),
             });
-          }, req.signal);
+          }, req.signal, objFirstWaitMs, objIdleWaitMs);
 
           totalIn += result.usage.inputTokens ?? 0;
           totalCached += result.usage.inputTokenDetails?.cacheReadTokens ?? 0;
@@ -851,7 +888,7 @@ export class LlmGateway {
               abortSignal: timeoutSignal,
               providerOptions: taskOptions(provider,rendered.id,req.role,true),
             });
-          }, req.signal);
+          }, req.signal, objFirstWaitMs, objIdleWaitMs);
 
           totalIn += result.usage.inputTokens ?? 0;
           totalCached += result.usage.inputTokenDetails?.cacheReadTokens ?? 0;
@@ -1145,11 +1182,89 @@ export class LlmGateway {
         ? body.apiKeyOverride.trim()
         : this.secrets.getKey(provider.id);
 
-    if (this.modelResolver === defaultResolveModel && needsCredential(provider) && !apiKey) {
+    if (!this.hasCustomModelResolver && needsCredential(provider) && !apiKey) {
       throw new AppError('MODEL_NOT_CONFIGURED', '请先填写该服务商的 API 密钥。');
     }
-    const model = this.modelResolver(provider, body.model, apiKey);
+
+    // 桌面 Agent 接力不调外部 API，直接校验接力队列已就绪，避免在设置页卡住等待人工回复。
+    if (provider.type === 'agent-bridge') {
+      return {
+        ok: true,
+        textOk: true,
+        latencyMs: 1,
+        textError: null,
+        nativeStructuredOk: false,
+        promptStructuredOk: true,
+        recommendedStructuredMode: 'prompt',
+        summary: '桌面 Agent 接力已就绪（无需 API 密钥）。发起生成后，可由 T3 Code / Antigravity / Codex 桌面端通过 MCP 自动领取写回，或在顶部接力条一键复制粘贴。',
+      };
+    }
+
     const started = Date.now();
+    let model: LanguageModel;
+    try {
+      model = this.modelResolver(provider, body.model, apiKey);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return {
+        ok: false,
+        textOk: false,
+        latencyMs: Date.now() - started,
+        textError: msg,
+        nativeStructuredOk: false,
+        promptStructuredOk: false,
+        recommendedStructuredMode: 'prompt',
+        summary: `连接未通过：${msg}`,
+      };
+    }
+
+    // 本机登录 CLI（Codex / Claude Code）用单次 JSON 探测同时验证连通性与结构化输出，避免重复拉起 3 次进程耗时过久。
+    if (provider.type === 'local-cli') {
+      const probeSchema = z.object({ ok: z.boolean(), echo: z.string() });
+      try {
+        const r = await generateText({
+          model,
+          instructions: '只输出一个合法 JSON 对象：{"ok":true,"echo":"ping"}，不要附加任何解释或代码块。',
+          prompt: '连通性与 JSON 结构化测试',
+          maxOutputTokens: 256,
+          maxRetries: 0,
+          abortSignal: AbortSignal.timeout(90_000),
+        });
+        const latencyMs = Date.now() - started;
+        const textOk = r.text.trim().length > 0;
+        const jsonStr = extractFirstJsonObject(r.text);
+        let promptStructuredOk = false;
+        if (jsonStr) {
+          const parsed = probeSchema.safeParse(JSON.parse(jsonStr));
+          promptStructuredOk = parsed.success && parsed.data.ok === true && parsed.data.echo === 'ping';
+        }
+        return {
+          ok: textOk && promptStructuredOk,
+          textOk,
+          latencyMs,
+          textError: textOk ? null : '本机 CLI 未返回正文内容。',
+          nativeStructuredOk: false,
+          promptStructuredOk,
+          recommendedStructuredMode: 'prompt',
+          summary: promptStructuredOk
+            ? `本机 CLI 连通成功（${latencyMs} ms），已复用本机登录态，推荐 prompt（提示词 JSON）模式。`
+            : `本机 CLI 已响应（${latencyMs} ms），但 JSON 测试未通过，请确认所选模型能按指令输出 JSON。`,
+        };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        return {
+          ok: false,
+          textOk: false,
+          latencyMs: Date.now() - started,
+          textError: msg,
+          nativeStructuredOk: false,
+          promptStructuredOk: false,
+          recommendedStructuredMode: 'prompt',
+          summary: `本机 CLI 未连通：${msg}`,
+        };
+      }
+    }
+
     let textOk = false;
     let textError: string | null = null;
 

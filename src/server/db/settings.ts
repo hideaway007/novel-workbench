@@ -29,6 +29,7 @@ export function sameReceiver(a: StoredProvider, b: StoredProvider): boolean {
 }
 
 export function needsCredential(provider: StoredProvider): boolean {
+  if (provider.type === 'local-cli' || provider.type === 'agent-bridge') return false;
   if (provider.type !== 'openai-compatible') return true;
   if (!provider.baseURL) return false;
   try {

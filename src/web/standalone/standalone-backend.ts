@@ -184,7 +184,7 @@ export interface StandaloneBook extends LocalLab {
 interface StandaloneProvider {
   id: string;
   label: string;
-  type: 'openai' | 'openai-compatible' | 'anthropic' | 'google';
+  type: 'openai' | 'openai-compatible' | 'anthropic' | 'google' | 'local-cli' | 'agent-bridge';
   baseURL: string | null;
   apiKey: string;
   model: string;

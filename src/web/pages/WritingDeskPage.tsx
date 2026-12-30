@@ -99,7 +99,14 @@ interface DeskPayload {
     status: string;
     possiblyOutdated: boolean;
   }>;
-  activeJobs: Array<{ id: string; type: string; status: string; progress: Record<string, unknown> }>;
+  activeJobs: Array<{
+    id: string;
+    type: string;
+    status: string;
+    progress: Record<string, unknown>;
+    startedAt?: string | null;
+    createdAt?: string | null;
+  }>;
   lastFailedJob?: {
     id: string;
     type: string;
@@ -190,7 +197,8 @@ export function WritingDeskPage({ bookId, seq }: { bookId: string; seq: number }
   const [dirty, setDirty] = useState(false);
   const [savingWs, setSavingWs] = useState(false);
   const [pendingLabel, setPendingLabel] = useState<string | null>(null);
-  const [busySeconds, setBusySeconds] = useState(0);
+  const [pendingSinceMs, setPendingSinceMs] = useState<number | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [conflictState, setConflictState] = useState<{
     localBody: string;
     serverBody: string;
@@ -216,7 +224,6 @@ export function WritingDeskPage({ bookId, seq }: { bookId: string; seq: number }
   const [chapterRemixTag, setChapterRemixTag] = useState('');
   const [deliveryEdits,setDeliveryEdits]=useState<Record<string,Record<number,string>>>({});
   const [fixPreview, setFixPreview] = useState<{ findingId: string; para: number; original: string; options: Array<{ text: string; note: string }> } | null>(null);
-  const autoProposeRef = useRef<Set<string>>(new Set());
   const saveTimerRef = useRef<number | null>(null);
   const localBodyRef = useRef('');
   const wsVersionRef = useRef(1);
@@ -336,25 +343,38 @@ export function WritingDeskPage({ bookId, seq }: { bookId: string; seq: number }
       setAssistant({id:++assistCount.current,mode:'draft',tab:'references',anchor:{from:0,to:0,body:''}});
     }
   },[deskStatus,desk?.activeJobs.length]);
-  // 有后台任务或刚点完按钮时实时读秒，让用户清晰感到“正在干活”而非卡死
-  const hasAnyActiveJob = (desk?.activeJobs.length ?? 0) > 0;
+  // 按后端任务真实 startedAt 实时读秒：首帧即算准，切到设置页再回来永不闪现 0 秒
+  const activeJobRaw = desk?.activeJobs[0] ?? null;
+  const hasAnyActiveJob = Boolean(activeJobRaw);
+  const activeJobStartIso = activeJobRaw?.startedAt || activeJobRaw?.createdAt || null;
   useEffect(() => {
     if (hasAnyActiveJob && pendingLabel) {
       setPendingLabel(null);
+      setPendingSinceMs(null);
     }
   }, [hasAnyActiveJob, pendingLabel]);
 
   useEffect(() => {
-    if (!hasAnyActiveJob && !pendingLabel) {
-      setBusySeconds(0);
-      return;
+    if (pendingLabel && !pendingSinceMs) {
+      setPendingSinceMs(Date.now());
+    } else if (!pendingLabel && pendingSinceMs) {
+      setPendingSinceMs(null);
     }
-    const startedAt = Date.now();
-    const timer = window.setInterval(() => {
-      setBusySeconds(Math.floor((Date.now() - startedAt) / 1000));
-    }, 1000);
+  }, [pendingLabel, pendingSinceMs]);
+
+  useEffect(() => {
+    if (!hasAnyActiveJob && !pendingLabel) return;
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, [hasAnyActiveJob, pendingLabel]);
+  }, [hasAnyActiveJob, activeJobStartIso, pendingLabel]);
+
+  const parsedActiveStart = activeJobStartIso ? Date.parse(activeJobStartIso) : NaN;
+  const effectiveStartMs = Number.isFinite(parsedActiveStart) ? parsedActiveStart : pendingSinceMs;
+  const busySeconds =
+    (hasAnyActiveJob || pendingLabel) && effectiveStartMs
+      ? Math.max(0, Math.floor((Math.max(nowMs, Date.now()) - effectiveStartMs) / 1000))
+      : 0;
 
   useEffect(() => {
     if (!desk) return;
@@ -376,24 +396,18 @@ export function WritingDeskPage({ bookId, seq }: { bookId: string; seq: number }
     ).then((res) => setPacketData(res.packet)).catch(() => {});
   }, [showPacketAdvanced, inspectorTab, chapterId]);
 
-  // 进入待写章或快捷连接模型后，由这里统一触发一次细纲请求。
-  useEffect(() => {
-    if (!desk || !configured || desk.chapter.status !== 'planned') return;
-    if (desk.proposals.length > 0 || desk.activeJobs.length > 0) return;
-    const key = `${desk.chapter.id}`;
-    if (autoProposeRef.current.has(key)) return;
-    autoProposeRef.current.add(key);
-    void apiFetch(`/api/chapters/${encodeURIComponent(desk.chapter.id)}/propose-outlines`, {
-      method: 'POST',
-      body: JSON.stringify({}),
-    })
-      .then(() => queryClient.invalidateQueries({ queryKey: ['chapter-desk', bookId, seq] }))
-      .catch((error) => {
-        if (activeChapterIdRef.current === key) {
-          pushToast(error instanceof Error ? error.message : '生成细纲失败，请检查模型连接。', 'error');
-        }
-      });
-  }, [desk, configured, bookId, seq, queryClient, pushToast]);
+  // 取消当前正在运行的后台任务
+  const cancelJobMutation = useMutation({
+    mutationFn: (jobId: string) => api.cancelJob(jobId),
+    onSuccess: () => {
+      setPendingLabel(null);
+      pushToast('已取消当前后台任务。', 'info');
+      void queryClient.invalidateQueries({ queryKey: ['chapter-desk', bookId, seq] });
+      void queryClient.invalidateQueries({ queryKey: ['agent-bridge-tasks'] });
+      void queryClient.invalidateQueries({ queryKey: ['system-status'] });
+    },
+    onError: (err) => pushToast(err instanceof Error ? err.message : '取消失败。', 'error'),
+  });
 
   // 订阅 draft_chapter / expand_chapter / demo_draft_chapter 的实时流式正文（兼容 file:// 独立 HTML）
   const activeDraftJobId =
@@ -566,13 +580,18 @@ export function WritingDeskPage({ bookId, seq }: { bookId: string; seq: number }
         localBodyRef.current.trim().length > 0
       ) {
         e.preventDefault();
+        const latestRevBody = desk?.revisions?.[0]?.body;
+        if (!dirtyRef.current && latestRevBody === localBodyRef.current) {
+          pushToast('正文已自动保存，无需重复建历史版本。', 'info');
+          return;
+        }
         void flushPendingSave(chapterId).then((ok) => {
           if (!ok) return;
           actionMutation.mutate({
             url: `/api/chapters/${encodeURIComponent(chapterId)}/revisions`,
             body: { body: localBodyRef.current },
           });
-          setNotice('已保存一个历史版本。');
+          pushToast('已存为一个新的历史版本快照（平时正文已自动保存）。', 'ok');
         });
       }
     };
@@ -836,9 +855,14 @@ export function WritingDeskPage({ bookId, seq }: { bookId: string; seq: number }
       !pendingFacts ? (factsQuery.isError ? '请重新读取变化' : '正在读取本章变化…') :
         undecidedCriticalCount > 0 ? `还有 ${undecidedCriticalCount} 项重要变化待拍板` : '确认并进入下一章';
     onPrimaryClick =
-      !pendingFacts || undecidedCriticalCount > 0
+      !pendingFacts
         ? null
-        : () => {
+        : undecidedCriticalCount > 0
+          ? () => {
+              document.querySelector('[data-facts-critical]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              pushToast(`还有 ${undecidedCriticalCount} 项重要变化待确认，可在列表中逐条点选或点「全部确认」。`, 'info');
+            }
+          : () => {
             const facts = factsQuery.data;
             if (!facts) return;
             const entitiesPayload = facts.newEntities.map((ne) => ({
@@ -970,21 +994,48 @@ export function WritingDeskPage({ bookId, seq }: { bookId: string; seq: number }
         )}
       </header>
 
-      {/* 即时动态进度条（零等待死寂感，点击 0ms 立即反馈） */}
+      {/* 即时动态进度条（明确区分真正执行中 vs 桌面 Agent 接力等待认领，并支持随时取消） */}
       {isBusy && !activeDraftJobId && (
         <div
           className="nw-fade-in shrink-0 border-b"
-          style={{ borderColor: 'var(--border)', backgroundColor: 'var(--accent-soft)' }}
+          style={{
+            borderColor: statusQuery.data?.writerProviderType === 'agent-bridge' ? 'var(--warning)' : 'var(--border)',
+            backgroundColor: statusQuery.data?.writerProviderType === 'agent-bridge' ? 'var(--warning-soft)' : 'var(--accent-soft)',
+          }}
         >
-          <div className="nw-shimmer-track h-1 w-full" />
-          <div className="flex items-center justify-between gap-3 px-5 py-2 text-[12.5px]" style={{ color: 'var(--text-primary)' }}>
+          {statusQuery.data?.writerProviderType !== 'agent-bridge' && <div className="nw-shimmer-track h-1 w-full" />}
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-2.5 text-[12.5px]" style={{ color: 'var(--text-primary)' }}>
             <div className="flex items-center gap-2">
-              <Loader2 size={14} className="animate-spin shrink-0" style={{ color: 'var(--accent)' }} />
-              <span className="font-medium">{activeProgressText || 'AI 正在处理中…'}</span>
+              <Loader2 size={14} className="animate-spin shrink-0" style={{ color: statusQuery.data?.writerProviderType === 'agent-bridge' ? 'var(--warning)' : 'var(--accent)' }} />
+              <div>
+                <span className="font-medium">{activeProgressText || 'AI 正在处理中…'}</span>
+                {statusQuery.data?.writerProviderType === 'agent-bridge' ? (
+                  <span className="ml-2 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
+                    · 当前为「桌面 Agent 接力」，不会自动调模型：请喊 T3 Code / Codex 接单、点顶部手动回传，或点右上角切为「Codex 本机」全自动
+                  </span>
+                ) : statusQuery.data?.writerProviderLabel ? (
+                  <span className="ml-2 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
+                    · {statusQuery.data.writerProviderLabel}
+                  </span>
+                ) : null}
+              </div>
             </div>
-            <span className="tabular-nums text-[12px]" style={{ color: 'var(--text-muted)' }}>
-              已进行 {busySeconds} 秒
-            </span>
+            <div className="flex items-center gap-3">
+              <span className="tabular-nums text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                已进行 {busySeconds} 秒
+              </span>
+              {activeJob && (
+                <button
+                  type="button"
+                  disabled={cancelJobMutation.isPending}
+                  onClick={() => cancelJobMutation.mutate(activeJob.id)}
+                  className="rounded border px-2.5 py-0.5 text-[12px] transition-opacity hover:opacity-80 disabled:opacity-40"
+                  style={{ borderColor: 'var(--border-strong)', backgroundColor: 'var(--bg-elevated)', color: 'var(--danger)' }}
+                >
+                  取消任务
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -1421,14 +1472,25 @@ export function WritingDeskPage({ bookId, seq }: { bookId: string; seq: number }
           {!pasteMode && activeDraftJobId && (
             <div className="nw-fade-in mx-auto max-w-[40em] space-y-5">
               <div className="rounded-xl border p-4 space-y-2.5" style={{ borderColor: 'var(--accent)', backgroundColor: 'var(--bg-elevated)' }}>
-                <div className="flex items-center justify-between gap-3 text-[13px]">
+                <div className="flex flex-wrap items-center justify-between gap-3 text-[13px]">
                   <div className="flex items-center gap-2 font-medium" style={{ color: 'var(--accent)' }}>
                     <Loader2 size={15} className="animate-spin shrink-0" />
                     <span>{activeProgressText || '正在一字一句帮你写出本章正文…'}</span>
                   </div>
-                  <span className="tabular-nums text-[12.5px] font-medium" style={{ color: 'var(--text-primary)' }}>
-                    第 {streamingVariant} 稿 · 已写出 {countChars(streamingText)} / {desk.chapter.targetChars} 字
-                  </span>
+                  <div className="flex items-center gap-3">
+                    <span className="tabular-nums text-[12.5px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                      第 {streamingVariant} 稿 · 已写出 {countChars(streamingText)} / {desk.chapter.targetChars} 字 · {busySeconds} 秒
+                    </span>
+                    <button
+                      type="button"
+                      disabled={cancelJobMutation.isPending}
+                      onClick={() => cancelJobMutation.mutate(activeDraftJobId)}
+                      className="rounded border px-2.5 py-0.5 text-[12px]"
+                      style={{ borderColor: 'var(--border-strong)', color: 'var(--danger)' }}
+                    >
+                      取消写作
+                    </button>
+                  </div>
                 </div>
                 <div className="h-1.5 w-full overflow-hidden rounded-full" style={{ backgroundColor: 'var(--accent-soft)' }}>
                   <div
@@ -1453,7 +1515,13 @@ export function WritingDeskPage({ bookId, seq }: { bookId: string; seq: number }
               <div className="flex items-end justify-between border-b pb-4" style={{ borderColor: 'var(--border)' }}>
                 <div>
                   <h2 className="text-[19px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-                    {status === 'questions_pending' ? '先帮我确认这几个小问题' : '材料已经备齐，可以动笔了'}
+                    {status === 'questions_pending'
+                      ? '先帮我确认这几个小问题'
+                      : status === 'outline_confirmed'
+                        ? isBusy
+                          ? '正在核对前文并整理写作材料…'
+                          : '细纲已确定，先备料再动笔'
+                        : '材料已经备齐，可以动笔了'}
                   </h2>
                   <p className="mt-1 text-[13px]" style={{ color: 'var(--text-secondary)' }}>
                     你的回答只给这一章写作参考，定稿前不会改动全书记忆。
@@ -1720,15 +1788,33 @@ export function WritingDeskPage({ bookId, seq }: { bookId: string; seq: number }
                         </div>)}
                       </details>
                     )}
-                    {/* 需要你拍板（新人物 & 高风险：不再默认确认，必须逐条显式选择） */}
+                    {/* 需要你拍板（新人物 & 高风险：支持逐条选择，也提供一键全部确认） */}
                     {(factsQuery.data.newEntities.length > 0 || factsQuery.data.events.some((e) => e.risk === 'high')) && (
-                      <section className="space-y-3">
-                        <div className="flex items-center justify-between text-[12.5px]">
+                      <section data-facts-critical className="space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
                           <span className="font-medium" style={{ color: 'var(--warning)' }}>
                             需要你亲自拍板（{factsQuery.data.newEntities.length + factsQuery.data.events.filter((e) => e.risk === 'high').length}）
                           </span>
                           {undecidedCriticalCount > 0 && (
-                            <span style={{ color: 'var(--text-muted)' }}>请逐条点选后才能入库</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextEnt: Record<string, 'confirm' | 'reject'> = { ...entityDecisions };
+                                for (const ne of factsQuery.data!.newEntities) {
+                                  if (!nextEnt[ne.id]) nextEnt[ne.id] = 'confirm';
+                                }
+                                const nextEv: Record<string, 'confirm' | 'reject'> = { ...eventDecisions };
+                                for (const ev of factsQuery.data!.events) {
+                                  if (ev.risk === 'high' && !nextEv[ev.id]) nextEv[ev.id] = 'confirm';
+                                }
+                                setEntityDecisions(nextEnt);
+                                setEventDecisions(nextEv);
+                                pushToast('已全部标为确认，核对无误后点右上角即可入库。', 'ok');
+                              }}
+                              className="nw-btn-secondary rounded px-2.5 py-0.5 text-[12px]"
+                            >
+                              一键确认剩余 {undecidedCriticalCount} 项
+                            </button>
                           )}
                         </div>
                         {factsQuery.data.newEntities.map((ne) => {

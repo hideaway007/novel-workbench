@@ -21,6 +21,7 @@ import {
   getModelsSettings,
   getUiPrefs,
   listProvidersPublic,
+  listStoredProviders,
   updateModelsSettings,
   updateUiPrefs,
   upsertProvider,
@@ -35,6 +36,7 @@ import {registerMedia} from './media-routes.js';
 import { registerLabRoutes } from './lab-routes.js';
 import { registerStudioRoutes } from './studio-routes.js';
 import { registerAssistRoutes } from './assist-routes.js';
+import { registerAgentBridgeRoutes } from './agent-bridge-routes.js';
 import { registerCheckRoutes } from './check-routes.js';
 import { registerMemoryRoutes } from './memory-routes.js';
 import { registerPlanningRoutes } from './planning-routes.js';
@@ -125,6 +127,11 @@ export function createApp(deps: AppDependencies): Hono {
     const interruptedCount = deps.jobs.listJobs({ status: ['interrupted'] }).length;
     const runningCount = deps.jobs.listJobs({ status: ['queued', 'running'] }).length;
 
+    const writerCfg = getModelsSettings(deps.db).roles.writer;
+    const writerProvider = writerCfg
+      ? listStoredProviders(deps.db).find((p) => p.id === writerCfg.providerId) ?? null
+      : null;
+
     const payload: SystemStatus = {
       appName: '叙事工坊',
       version: deps.version,
@@ -136,7 +143,11 @@ export function createApp(deps: AppDependencies): Hono {
       latestBackupAt: backups[0]?.createdAt ?? null,
       coreRolesConfigured: rolesStatus.coreRolesConfigured,
       configuredRoleCount: rolesStatus.configuredRoleCount,
-      writerModel: getModelsSettings(deps.db).roles.writer?.model ?? null,
+      writerModel: writerCfg?.model ?? null,
+      writerProviderId: writerProvider?.id ?? null,
+      writerProviderLabel: writerProvider?.label ?? null,
+      writerProviderType: writerProvider?.type ?? null,
+      activeBridgeAgent: deps.gateway.getAgentBridge().activeAgentName(),
       interruptedJobCount: interruptedCount,
       runningJobCount: runningCount,
     };
@@ -311,6 +322,9 @@ export function createApp(deps: AppDependencies): Hono {
       }
     });
   });
+
+  // ── 桌面 Agent 接力队列与本地 CLI 状态路由 ──
+  registerAgentBridgeRoutes(app, deps.gateway.getAgentBridge());
 
   // ── 故事记忆与检索路由（阶段 2） ──
   registerStudioRoutes(app,deps.db);
