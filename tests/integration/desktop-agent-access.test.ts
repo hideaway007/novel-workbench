@@ -2,9 +2,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { BookSettings } from '../../src/shared/contracts.js';
 import { startWorkbenchServer } from '../../src/server/index.js';
 import { handleJsonRpcMessage } from '../../src/server/mcp.js';
-import { detectInstalledLocalClis, resolveLocalCliBinary } from '../../src/server/llm/local-cli-model.js';
+import {
+  detectInstalledLocalClis,
+  parseLocalCliModelSpec,
+  resolveLocalCliBinary,
+} from '../../src/server/llm/local-cli-model.js';
+import { loadPrompt } from '../../src/server/llm/prompts.js';
 
 const cleanups: Array<() => Promise<void>> = [];
 
@@ -325,5 +331,60 @@ describe('Desktop Agent Bridge, Local CLI & MCP Server', () => {
     expect(checkRuns.map((r) => r.checkId).sort()).toEqual(['C01', 'C02', 'C03', 'C04', 'C05']);
     expect(findings.some((f) => f.check_id === 'C05')).toBe(true);
     expect(findings.some((f) => f.check_id === 'C02')).toBe(true);
+  });
+
+  it('parses Codex local-cli reasoning effort defaults and book single-variant defaults', () => {
+    expect(parseLocalCliModelSpec('default')).toEqual({ explicitModel: null, reasoningEffort: 'low' });
+    expect(parseLocalCliModelSpec('default:medium')).toEqual({ explicitModel: null, reasoningEffort: 'medium' });
+    expect(parseLocalCliModelSpec('gpt-5.4:high')).toEqual({ explicitModel: 'gpt-5.4', reasoningEffort: 'high' });
+    expect(parseLocalCliModelSpec('gpt-5.4')).toEqual({ explicitModel: 'gpt-5.4', reasoningEffort: 'low' });
+
+    const defaults = BookSettings.parse({});
+    expect(defaults.keyChapterVariants).toBe(1);
+    expect(defaults.sceneCountMin).toBe(1);
+    expect(defaults.sceneCountMax).toBe(3);
+
+    expect(loadPrompt('write_scene').variables).toEqual([
+      'scene',
+      'scene_chars',
+      'writer_contract',
+      'writer_packet',
+      'written_scenes',
+    ]);
+    expect(loadPrompt('propose_outlines').variables).toEqual([
+      'beat',
+      'cliches',
+      'debts',
+      'delivery_brief',
+      'expected_but_absent',
+      'note',
+      'planner_packet',
+      'previous_tail',
+      'recent_tropes',
+      'review_feedback',
+      'scene_max',
+      'scene_min',
+      'target_chars',
+    ]);
+    expect(loadPrompt('continue_scene').variables).toEqual([
+      'remaining_chars',
+      'scene',
+      'scene_text',
+      'writer_contract',
+      'writer_packet',
+    ]);
+    expect(loadPrompt('fit_scene').variables).toEqual([
+      'anchors',
+      'bounds',
+      'original_chars',
+      'previous',
+      'scene',
+      'source',
+      'target_chars',
+      'writer_contract',
+      'writer_packet',
+    ]);
+    expect(loadPrompt('setup_style').variables).toEqual(['author_samples', 'premise_public', 'scene']);
+    expect(loadPrompt('plan_beats').variables).toEqual(['est_chapters', 'previous_end', 'threads', 'unit']);
   });
 });

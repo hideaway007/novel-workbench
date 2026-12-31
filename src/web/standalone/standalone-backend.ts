@@ -154,6 +154,9 @@ export interface StandaloneBook extends LocalLab {
   concept: ConceptCard | null;
   settings: {
     targetChars: number;
+    keyChapterVariants?: number;
+    sceneCountMin?: number;
+    sceneCountMax?: number;
     forbiddenPhrases: string[];
     budgetLimit: number | null;
     writerPacketTokens: number;
@@ -375,7 +378,7 @@ function buildDemoMiniBook(): StandaloneBook {
     styleGuide: '冷冽悬疑、短句克制',
     setupStep: 'done',
     concept: null,
-    settings: { targetChars: 3000, forbiddenPhrases: [], budgetLimit: null, writerPacketTokens: 24000 },
+    settings: { targetChars: 3000, keyChapterVariants: 1, sceneCountMin: 1, sceneCountMax: 3, forbiddenPhrases: [], budgetLimit: null, writerPacketTokens: 24000 },
     powerLevels: f.power_levels.map((name, idx) => ({ id: `pl_${idx}`, system: 'default', rank: idx + 1, name, meaning: '' })),
     rules: [],
     entities,
@@ -684,7 +687,7 @@ function createLocalBook(body:Record<string,unknown>):StandaloneBook{
       styleGuide: '',
       setupStep: 'concept',
       concept: null,
-      settings: { targetChars: 3000, forbiddenPhrases: [], budgetLimit: null, writerPacketTokens: 24000 },
+      settings: { targetChars: 3000, keyChapterVariants: 1, sceneCountMin: 1, sceneCountMax: 3, forbiddenPhrases: [], budgetLimit: null, writerPacketTokens: 24000 },
       powerLevels: [],
       rules: [],
       entities: [],

@@ -64,7 +64,7 @@ npm start
 
 **连接模型（支持 API 与免 API 两种方式）**　进入「设置中心 → 模型服务商」，可以：
 - **标准 API**：选择预设或自定义服务商（OpenAI / Anthropic / Google Gemini / DeepSeek / 通义千问 / Ollama 等），填入接口与密钥，点击顶栏模型胶囊即可随时原位一键切换。
-- **本机登录 CLI（免 API 密钥）**：选择「Codex 本机登录」或「Claude Code 本机登录」，以只读无写入模式直接复用本机官方 CLI 登录态。
+- **本机登录 CLI（免 API 密钥）**：选择「Codex 本机登录」或「Claude Code 本机登录」，以只读无写入模式直接复用本机官方 CLI 登录态（Codex 默认以 `low` 推理档运行以兼顾速度与文风自然度，也可在模型名填写 `default:medium` 等按需调整）。
 - **桌面 Agent 接力 & 标准 MCP（免 API 密钥）**：选择「桌面 Agent 接力」后，工作台请求会挂入本机接力队列，支持通过内置 MCP Server（`npm run mcp` 或 Mac 应用内解压出的独立 `mcp.js`）接入 Codex 桌面端、Antigravity / T3 Code、Claude Desktop、Cursor 自动领取与写回，也支持顶栏一键复制提示词手动回传。
 
 **调用费用**　验证连接、规划、写作、审校和记忆整理都可能发起真实请求；空白章节默认不再自动发起细纲请求，须由作者主动点击生成。调用会将相应正文、引用或指令发给所选服务商，费用由服务商计量。项目不附带密钥或额度。绘图等扩展能力需要相应的服务支持。

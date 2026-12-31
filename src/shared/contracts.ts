@@ -37,12 +37,12 @@ export type Quote = z.infer<typeof Quote>;
 export const BookSettings = z.object({
   targetChars: z.number().int().min(500).max(20000).default(3000),
   charTolerance: z.number().min(0.05).max(0.5).default(0.2),
-  sceneCountMin: z.number().int().default(2),
-  sceneCountMax: z.number().int().default(5),
+  sceneCountMin: z.number().int().min(1).max(6).default(1),
+  sceneCountMax: z.number().int().min(1).max(6).default(3),
   writerPacketTokens: z.number().int().default(24000),
   plannerPacketTokens: z.number().int().default(40000),
   autofixMaxRounds: z.number().int().min(0).max(3).default(2),
-  keyChapterVariants: z.number().int().min(1).max(3).default(2),
+  keyChapterVariants: z.number().int().min(1).max(3).default(1),
   fullReadOnKeyChapters: z.boolean().default(true),
   budgetLimit: z.number().positive().nullable().default(null),   // 单书费用上限，单位与模型单价一致；null = 不限
   forbiddenPhrases: z.array(z.string()).default([]),

@@ -17,6 +17,34 @@ import type { StoredProvider } from '../db/settings.js';
 import { AppError } from '../errors.js';
 
 export type LocalCliKind = 'codex' | 'claude' | 'gemini';
+export type CodexReasoningEffort = 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
+
+const VALID_CODEX_EFFORTS = new Set<CodexReasoningEffort>(['minimal', 'low', 'medium', 'high', 'xhigh']);
+
+/**
+ * 解析本机 CLI 模型写法：
+ * - `default` -> 使用 CLI 默认模型，Codex 默认降为 `low` 推理档以提升速度并降低“做题家腔调”
+ * - `default:medium` / `gpt-5.4:medium` -> 显式指定模型与推理档位
+ */
+export function parseLocalCliModelSpec(modelId: string): {
+  explicitModel: string | null;
+  reasoningEffort: CodexReasoningEffort;
+} {
+  const trimmed = modelId.trim();
+  if (!trimmed) return { explicitModel: null, reasoningEffort: 'low' };
+  const colonIdx = trimmed.lastIndexOf(':');
+  let base = trimmed;
+  let reasoningEffort: CodexReasoningEffort = 'low';
+  if (colonIdx > 0) {
+    const suffix = trimmed.slice(colonIdx + 1).trim().toLowerCase() as CodexReasoningEffort;
+    if (VALID_CODEX_EFFORTS.has(suffix)) {
+      base = trimmed.slice(0, colonIdx).trim();
+      reasoningEffort = suffix;
+    }
+  }
+  const explicitModel = base && base.toLowerCase() !== 'default' ? base : null;
+  return { explicitModel, reasoningEffort };
+}
 
 export interface DetectedLocalCli {
   kind: LocalCliKind;
@@ -179,8 +207,7 @@ async function runLocalCli(opts: {
   delete childEnv.ELECTRON_RUN_AS_NODE;
   delete childEnv.CLAUDECODE;
 
-  const normalizedModel = opts.modelId.trim();
-  const explicitModel = normalizedModel && normalizedModel.toLowerCase() !== 'default' ? normalizedModel : null;
+  const { explicitModel, reasoningEffort } = parseLocalCliModelSpec(opts.modelId);
 
   let args: string[];
   let stdinPayload: string;
@@ -197,6 +224,8 @@ async function runLocalCli(opts: {
       'never',
       '-C',
       sandboxDir,
+      '-c',
+      `model_reasoning_effort="${reasoningEffort}"`,
       '--json',
       '-o',
       outFile,
@@ -204,7 +233,7 @@ async function runLocalCli(opts: {
     if (explicitModel) args.push('-m', explicitModel);
     args.push('-');
     stdinPayload = [
-      '你正在作为《叙事工坊》的纯文本/JSON 写作引擎运行。严禁调用任何工具、命令或读取外部文件；请直接严格按照以下要求输出最终内容。',
+      '你现在已完全切换为中文长篇小说执笔与编辑引擎，不再是编程助手。严禁调用任何工具、命令或读取外部文件；不要用写代码、做验收清单或拆分子步骤的机械腔调写作。输出小说正文时请专注画面感、人物压迫感、潜台词锋芒与自然叙事节奏，严格按以下要求直接输出最终内容。',
       opts.instructions ? `<system_instructions>\n${opts.instructions}\n</system_instructions>` : '',
       `<user_prompt>\n${opts.prompt}\n</user_prompt>`,
     ]

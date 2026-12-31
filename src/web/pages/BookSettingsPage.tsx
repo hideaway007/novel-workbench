@@ -12,6 +12,9 @@ interface BookSetupBrief {
     title: string;
     settings: {
       targetChars: number;
+      keyChapterVariants: number;
+      sceneCountMin: number;
+      sceneCountMax: number;
       forbiddenPhrases: string[];
       budgetLimit: number | null;
       writerPacketTokens: number;
@@ -33,6 +36,8 @@ export function BookSettingsPage({ bookId }: { bookId: string }) {
   const navigate=useUiStore(s=>s.navigate);
   const pushToast = useUiStore((s) => s.pushToast);
   const [targetChars, setTargetChars] = useState(3000);
+  const [keyChapterVariants, setKeyChapterVariants] = useState(1);
+  const [sceneCountMax, setSceneCountMax] = useState(3);
   const [forbiddenText, setForbiddenText] = useState('');
   const [budgetLimit, setBudgetLimit] = useState('');
   const [packetTokens, setPacketTokens] = useState(24000);
@@ -59,6 +64,8 @@ export function BookSettingsPage({ bookId }: { bookId: string }) {
     const s = infoQuery.data?.book.settings;
     if (!s) return;
     setTargetChars(s.targetChars);
+    setKeyChapterVariants(s.keyChapterVariants ?? 1);
+    setSceneCountMax(s.sceneCountMax ?? 3);
     setForbiddenText((s.forbiddenPhrases ?? []).join('\n'));
     setBudgetLimit(s.budgetLimit === null ? '' : String(s.budgetLimit));
     setPacketTokens(s.writerPacketTokens);
@@ -71,6 +78,9 @@ export function BookSettingsPage({ bookId }: { bookId: string }) {
         body: JSON.stringify({
           settings: {
             targetChars,
+            keyChapterVariants,
+            sceneCountMin: 1,
+            sceneCountMax,
             forbiddenPhrases: forbiddenText.split('\n').map((s) => s.trim()).filter(Boolean),
             budgetLimit: budgetLimit.trim() ? Number(budgetLimit) : null,
             writerPacketTokens: packetTokens,
@@ -134,6 +144,8 @@ export function BookSettingsPage({ bookId }: { bookId: string }) {
   const settingsDirty = Boolean(
     savedSettings &&
       (targetChars !== savedSettings.targetChars ||
+        keyChapterVariants !== (savedSettings.keyChapterVariants ?? 1) ||
+        sceneCountMax !== (savedSettings.sceneCountMax ?? 3) ||
         forbiddenText !== (savedSettings.forbiddenPhrases ?? []).join('\n') ||
         budgetLimit !== (savedSettings.budgetLimit === null ? '' : String(savedSettings.budgetLimit))),
   );
@@ -182,6 +194,33 @@ export function BookSettingsPage({ bookId }: { bookId: string }) {
           <label className="block space-y-1 text-[13px]">
             <span style={{ color: 'var(--text-secondary)' }}>单书费用提醒上限（需在「设置中心 → 角色分工」填单价）</span>
             <input value={budgetLimit} onChange={(e) => setBudgetLimit(e.target.value)} placeholder="留空表示不限制" className="w-full rounded-md border px-3 py-2 text-[14px] tabular-nums" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }} />
+          </label>
+          <label className="block space-y-1 text-[13px]">
+            <span style={{ color: 'var(--text-secondary)' }}>关键章生成稿数（默认 1 稿最快，选 2 稿会写两遍供挑选）</span>
+            <select
+              value={keyChapterVariants}
+              onChange={(e) => setKeyChapterVariants(Number(e.target.value) || 1)}
+              className="w-full rounded-md border px-3 py-2 text-[14px]"
+              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }}
+            >
+              <option value={1}>1 稿（推荐 · 直接出稿更快）</option>
+              <option value={2}>2 稿（关键章双稿对比，耗时翻倍）</option>
+              <option value={3}>3 稿（关键章三稿对比，耗时 3 倍）</option>
+            </select>
+          </label>
+          <label className="block space-y-1 text-[13px]">
+            <span style={{ color: 'var(--text-secondary)' }}>每章最多拆场数（场次越少，叙事越连贯）</span>
+            <select
+              value={sceneCountMax}
+              onChange={(e) => setSceneCountMax(Number(e.target.value) || 3)}
+              className="w-full rounded-md border px-3 py-2 text-[14px]"
+              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }}
+            >
+              <option value={2}>最多 2 场（长镜头连贯推进，推荐）</option>
+              <option value={3}>最多 3 场（均衡节奏）</option>
+              <option value={4}>最多 4 场（多线切换）</option>
+              <option value={5}>最多 5 场（快切群像）</option>
+            </select>
           </label>
         </div>
         <label className="block space-y-1 text-[13px]">
